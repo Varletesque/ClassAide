@@ -1,0 +1,200 @@
+using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Input;
+using ClassAideApp.Model;
+using ClassAideApp.ViewModel;
+
+public class CourseListView : UserControl
+{
+    private readonly CourseViewModel _viewModel;
+    private ListBox _courseList = null!;
+
+    public event Action<Course>? CourseSelected;
+
+    public CourseListView(CourseViewModel viewModel)
+    {
+        _viewModel = viewModel;
+        DataContext = _viewModel;
+
+        Content = BuildLeftPanel();
+
+        AttachedToVisualTree += (_, _) => _viewModel.LoadCourses();
+    }
+
+    private Control BuildLeftPanel()
+    {
+        var leftGrid = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto, Auto, *"),
+            Background = new SolidColorBrush(Color.Parse("#2D2D30"))
+        };
+
+        // ── ROW 0: HEADER ──
+        var headerStack = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 12
+        };
+
+        headerStack.Children.Add(new TextBlock
+        {
+            Text = "MY CLASSES",
+            FontWeight = FontWeight.Bold,
+            FontSize = 18,
+            Foreground = Brushes.White
+        });
+
+        var buttonRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8
+        };
+
+        var addButton = new Button
+        {
+            Content = "+ ADD",
+            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.Bold,
+            Padding = new Thickness(12, 6)
+        };
+
+        addButton.Click += async (_, _) =>
+        {
+            var dialog = new AddCourseDialog();
+            var parentWindow = TopLevel.GetTopLevel(this) as Window;
+            if (parentWindow == null) return;
+
+            var newCourse = await dialog.ShowDialogAsync(parentWindow);
+
+            if (newCourse != null)
+            {
+                _viewModel.NewCourseCode = newCourse.Code;
+                _viewModel.NewCourseName = newCourse.Name;
+                _viewModel.AddCourse();
+            }
+        };
+
+        var importButton = new Button
+        {
+            Content = "Import",
+            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Foreground = Brushes.White,
+            Padding = new Thickness(12, 6)
+        };
+
+        buttonRow.Children.Add(addButton);
+        buttonRow.Children.Add(importButton);
+        headerStack.Children.Add(buttonRow);
+
+        Grid.SetRow(headerStack, 0);
+        leftGrid.Children.Add(headerStack);
+
+        // ── ROW 1: SEARCH BOX ──
+        var searchBox = new TextBox
+        {
+            PlaceholderText = "Search...",
+            Margin = new Thickness(16, 0, 16, 16),
+            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Foreground = Brushes.White,
+            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8)
+        };
+
+        Grid.SetRow(searchBox, 1);
+        leftGrid.Children.Add(searchBox);
+
+        // ── ROW 2: COURSE LIST ──
+        _courseList = new ListBox
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(8, 0, 8, 0),
+            // Disable virtualization to prevent recycling NullReferenceException
+            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())
+        };
+
+        _courseList.ItemsSource = _viewModel.Courses;
+
+        _courseList.ItemTemplate = new FuncDataTemplate<Course>((course, _) =>
+        {
+            if (course == null)
+                return new Border { Height = 0 };
+
+            var cardGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto")
+            };
+
+            var infoStack = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            infoStack.Children.Add(new TextBlock
+            {
+                Text = $"{course.Code ?? "?"} | {course.Name ?? "Unknown"}",
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White
+            });
+
+            Grid.SetColumn(infoStack, 0);
+            cardGrid.Children.Add(infoStack);
+
+            var deleteBtn = new Button
+            {
+                Content = "🗑",
+                Background = Brushes.Transparent,
+                Foreground = new SolidColorBrush(Color.Parse("#FF4C4C")),
+                VerticalAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(8)
+            };
+
+            deleteBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                if (course != null)
+                    _viewModel.DeleteCourse(course);
+            };
+
+            Grid.SetColumn(deleteBtn, 1);
+            cardGrid.Children.Add(deleteBtn);
+
+            var cardButton = new Button
+            {
+                Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(16),
+                Margin = new Thickness(0, 0, 0, 8),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = cardGrid
+            };
+
+            cardButton.Click += (_, _) =>
+            {
+                if (course != null)
+                    CourseSelected?.Invoke(course);
+            };
+
+            return cardButton;
+        });
+
+        var scroll = new ScrollViewer
+        {
+            Content = _courseList,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
+
+        Grid.SetRow(scroll, 2);
+        leftGrid.Children.Add(scroll);
+
+        return leftGrid;
+    }
+}
