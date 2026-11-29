@@ -71,7 +71,7 @@ public class AddCourseDialog : Window
         Content = panel;
     }
 
-    // This method allows the MainWindow to wait for the dialog to close
+    // waits for the dialog to close
     public Task<Course?> ShowDialogAsync(Window owner)
     {
         ShowDialog(owner);
