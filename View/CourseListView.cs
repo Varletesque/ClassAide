@@ -63,7 +63,7 @@ public class CourseListView : UserControl
 
         Content = BuildLeftPanel();
 
-        AttachedToVisualTree += (_, _) => _viewModel.LoadCourses();
+        AttachedToVisualTree += async (_, _) => await viewModel.LoadCoursesAsync();
     }
 
     private Control BuildLeftPanel()
@@ -116,7 +116,7 @@ public class CourseListView : UserControl
             {
                 _viewModel.NewCourseCode = newCourse.Code;
                 _viewModel.NewCourseName = newCourse.Name;
-                _viewModel.AddCourse();
+                await _viewModel.AddCourseAsync();
             }
         };
 
@@ -204,11 +204,11 @@ public class CourseListView : UserControl
                 Margin = new Thickness(0, 0, 8, 8)
             };
 
-            deleteBtn.Click += (_, e) =>
+            deleteBtn.Click += async (_, e) =>
             {
                 e.Handled = true;
                 if (course != null)
-                    _viewModel.DeleteCourse(course);
+                    await _viewModel.DeleteCourseAsync(course);
             };
 
             Grid.SetColumn(deleteBtn, 2);
