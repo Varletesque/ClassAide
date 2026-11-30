@@ -12,6 +12,7 @@ class App : Application
         Styles.Add(new SimpleTheme());
     }
 
+    
     public override async void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -21,14 +22,14 @@ class App : Application
 
             var repo = new CourseRepository(connString);
             var vm = new CourseViewModel(repo);
-
-            desktop.MainWindow = new MainWindow();
-
-
+         
+            desktop.MainWindow = new MainWindow(vm);
+            
+            
             /*
             MANUAL TESTING OF VIEW MODEL AND REPO FUNCTIONALITY
             */
-
+            /*
             Console.WriteLine($"Inital count: {vm.Courses.Count}");
 
             // add a course to repo
@@ -49,7 +50,11 @@ class App : Application
                 Console.WriteLine(vm.StatusMessage);
             }
             Console.WriteLine($"Current count: {vm.Courses.Count}");
+            */
         }
         base.OnFrameworkInitializationCompleted();
+        
     }
+    
+    
 }
