@@ -99,17 +99,7 @@ public class CourseViewModel : INotifyPropertyChanged
             StatusMessage = "Couldn't delete course";
         }
     }
-
-    public async Task LoadCoursesAsync()
-    {
-        await Task.Run(() => LoadCourses());
-    }
-
-    public async Task AddCoursesAsync()
-    {
-        await Task.Run(() => AddCourse());
-    }
-
+    
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
