@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Themes.Simple;
 using Avalonia.Controls.ApplicationLifetimes;
 using ClassAideApp.Repository;
-using ClassAideApp.Data;
 using ClassAideApp.ViewModel;
 
 namespace ClassAideApp;
@@ -22,10 +21,10 @@ class App : Application
 
             var repo = new CourseRepository(connString);
             var vm = new CourseViewModel(repo);
-         
+
             desktop.MainWindow = new MainWindow();
-            
-            
+
+
             /*
             MANUAL TESTING OF VIEW MODEL AND REPO FUNCTIONALITY
             */
@@ -35,18 +34,18 @@ class App : Application
             // add a course to repo
             vm.NewCourseCode = "TESTCODE101";
             vm.NewCourseName = "Testing Name";
-            vm.AddCourse();
+            await vm.AddCourseAsync();
 
             // checking results
             Console.WriteLine(vm.StatusMessage); // Should be "Added new course..."
-            vm.LoadCourses();
+            await vm.LoadCoursesAsync();
             Console.WriteLine($"Current count: {vm.Courses.Count}");
 
             // clean up database
             Console.WriteLine("Deleting courses");
             foreach (var c in vm.Courses.ToList())
             {
-                vm.DeleteCourse(c);
+                await vm.DeleteCourseAsync(c);
                 Console.WriteLine(vm.StatusMessage);
             }
             Console.WriteLine($"Current count: {vm.Courses.Count}");

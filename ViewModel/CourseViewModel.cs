@@ -38,11 +38,11 @@ public class CourseViewModel : INotifyPropertyChanged
     public CourseViewModel(ICourseRepository repository) => _repository = repository;
 
     // database query and nonquery methods
-    public void LoadCourses()
+    public async Task LoadCoursesAsync()
     {
         try
         {
-            var courses = _repository.GetAllCourses();
+            var courses = await Task.Run(() => _repository.GetAllCourses());
             Courses.Clear();
             foreach (var c in courses)
             {
@@ -56,16 +56,16 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
-    public void AddCourse()
+    public async Task AddCourseAsync()
     {
-        if (new[] {NewCourseCode, NewCourseName}.Any(s => string.IsNullOrWhiteSpace(s)))
+        if (string.IsNullOrWhiteSpace(NewCourseCode) || string.IsNullOrWhiteSpace(NewCourseName))
         {
             StatusMessage = "Empty Field";
             return;
         }
 
         try {
-            var saved = _repository.AddCourse(new Course(NewCourseCode.Trim(), NewCourseName.Trim()));
+            var saved = await Task.Run(() => _repository.AddCourse(new Course(NewCourseCode.Trim(), NewCourseName.Trim())));
             Courses.Add(saved);
 
             NewCourseCode = string.Empty;
@@ -79,11 +79,11 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
-    public void DeleteCourse(Course course)
+    public async Task DeleteCourseAsync(Course course)
     {
         try
         {
-            if(_repository.DeleteCourse(course.ID))
+            if(await Task.Run(() => _repository.DeleteCourse(course.ID)))
             {
                 Courses.Remove(course);
                 StatusMessage = $"Deleted {course.Name} {course.Code}";
