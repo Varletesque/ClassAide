@@ -71,7 +71,7 @@ public class CourseRepository : ICourseRepository
         return cmd.ExecuteNonQuery() > 0; // returns true if there are rows affected
     }
 
-    public List<Student> GetStudentsFromCourse(int CourseId)
+    public List<Student> GetAllStudentsFromCourse(int CourseId)
     {
         var students = new List<Student>();
         using var conn = new SqliteConnection(_connString);
