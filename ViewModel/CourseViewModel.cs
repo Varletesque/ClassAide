@@ -3,8 +3,6 @@ using System.Collections.ObjectModel;
 using ClassAideApp.Data;
 using ClassAideApp.Model;
 using System.Runtime.CompilerServices;
-using Avalonia.Input;
-using Microsoft.Data.Sqlite;
 
 namespace ClassAideApp.ViewModel;
 
@@ -19,6 +17,7 @@ public class CourseViewModel : INotifyPropertyChanged
 
     public ObservableCollection<Student> Students {get;} = new();
     private Course? _selectedCourse;
+    private string _newStudentNumber = string.Empty;
     private string _newFirstName = string.Empty;
     private string _newMiddleName = string.Empty;
     private string _newLastName = string.Empty;
@@ -40,6 +39,12 @@ public class CourseViewModel : INotifyPropertyChanged
     {
         get => _statusMessage;
         set {_statusMessage = value; OnPropertyChanged();}
+    }
+
+    public string NewStudentNumber
+    {
+        get => _newStudentNumber;
+        set {_newStudentNumber = value; OnPropertyChanged();}
     }
 
     public string NewFirstName
@@ -105,13 +110,8 @@ public class CourseViewModel : INotifyPropertyChanged
 
             NewCourseCode = string.Empty;
             NewCourseName = string.Empty;
-            StatusMessage = $"Added new course {saved.Name} {saved.Code}";
-        }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
-        {
-            Console.Error.WriteLine(ex);
-            StatusMessage = "Course already exists";
-        }        
+            StatusMessage = $"Added new course {saved.Name} - {saved.Code}";
+        }      
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex);
@@ -125,9 +125,10 @@ public class CourseViewModel : INotifyPropertyChanged
         {
             if(await Task.Run(() => _repository.DeleteCourse(course.ID)))
             {
-                SelectedCourse = null;
+                if (SelectedCourse?.ID == course.ID)
+                    SelectedCourse = null;
                 Courses.Remove(course);
-                StatusMessage = $"Deleted {course.Name} {course.Code}";
+                StatusMessage = $"Deleted {course.Name} - {course.Code}";
             }
             else
             {
@@ -145,12 +146,16 @@ public class CourseViewModel : INotifyPropertyChanged
     {
         Students.Clear();
         
-        if (SelectedCourse is null) return;
+        if (SelectedCourse is null) return;        
 
         try
         {
-            int id = SelectedCourse.ID; // race condiiton guard
+            var course = SelectedCourse;
+            var id = course.ID;
             var students = await Task.Run(() => _repository.GetAllStudentsFromCourse(id));
+
+            if (SelectedCourse?.ID != id) return;
+            Students.Clear();
 
             foreach (var s in students)
             {
@@ -172,29 +177,44 @@ public class CourseViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(NewFirstName) || string.IsNullOrWhiteSpace(NewLastName))
+        if (string.IsNullOrWhiteSpace(NewStudentNumber)
+        || string.IsNullOrWhiteSpace(NewFirstName)
+        || string.IsNullOrWhiteSpace(NewLastName))
         {
-            StatusMessage = "Empty fields";
+            StatusMessage = "One or more fields are empty";
             return;
         }
 
         try
         {
-            int id = SelectedCourse.ID; // race condition guard
-            var entry = new Student(NewFirstName, NewMiddleName, NewLastName); // convert a blank middlename to NULL
-            var saved = await Task.Run(() => _repository.AddStudentToCourse(id, entry.FirstName, entry.MiddleName, entry.LastName));
-            Students.Add(saved);
+            var course = SelectedCourse; // race condition guard
+            var id = course.ID;
+            // since middle can be null, requires extra work
+            string? middle = string.IsNullOrWhiteSpace(NewMiddleName) ? null : NewMiddleName.Trim();
+            var entry = new Student(NewStudentNumber.Trim(), NewFirstName.Trim(), middle, NewLastName.Trim()); // convert a blank middlename to NULL
+            var saved = await Task.Run(() => _repository.AddStudentToCourse(id, entry));            
 
+            if (saved.Outcome == StudentOutcome.AlreadyAdded)
+            {
+                StatusMessage = "That student is already in this course";
+                return;
+            }
+
+            if (SelectedCourse?.ID != id)
+            {
+                StatusMessage = $"Student added to {course.Code} - {course.Name}";
+                return;
+            }
+
+            Students.Add(saved.Student);
+            NewStudentNumber = string.Empty;
             NewFirstName = string.Empty;
             NewMiddleName = string.Empty;
             NewLastName = string.Empty;
 
-            StatusMessage = $"Added new student to {SelectedCourse.Code} {SelectedCourse.Name}";
-        }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
-        {
-            Console.Error.WriteLine(ex);
-            StatusMessage = "Student already exists";
+            StatusMessage = saved.Outcome == StudentOutcome.ExistingStudentAdded
+                ? $"Existing student added to {course.Code} - {course.Name}"
+                : $"New student added to {course.Code} - {course.Name}";
         }
         catch (Exception ex)
         {
