@@ -94,10 +94,10 @@ public class CourseRepository : ICourseRepository
         while (reader.Read())
         {
             students.Add(new Student(
-                reader.GetInt32(idOrd),
                 reader.GetString(firstOrd),
                 reader.IsDBNull(middleOrd) ? null : reader.GetString(middleOrd),
-                reader.GetString(lastOrd)
+                reader.GetString(lastOrd),
+                reader.GetInt32(idOrd)
             ));
         }
         return students;
@@ -114,7 +114,7 @@ public class CourseRepository : ICourseRepository
         using var cmd = new SqliteCommand("""
             INSERT INTO students (`first_name`, `middle_name`, `last_name`)
             VALUES ($FirstName, $MiddleName, $LastName);
-            RETURNING id;
+            SELECT last_insert_rowid();
         """, conn, tx);
         cmd.Parameters.AddWithValue("$FirstName", FirstName);
         // if Middlename is Null, get the actualy null value for the db
@@ -134,10 +134,10 @@ public class CourseRepository : ICourseRepository
         tx.Commit(); // success!
 
         return new Student(
-            newStudentId,
             FirstName,
             MiddleName,
-            LastName
+            LastName,
+            newStudentId
         );
     }
 

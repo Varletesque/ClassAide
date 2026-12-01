@@ -3,6 +3,7 @@ using Avalonia.Themes.Simple;
 using Avalonia.Controls.ApplicationLifetimes;
 using ClassAideApp.Repository;
 using ClassAideApp.ViewModel;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ClassAideApp;
 class App : Application
