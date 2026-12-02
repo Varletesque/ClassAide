@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Input;
 using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
@@ -14,7 +13,6 @@ public class CourseListView : UserControl
 {
     private readonly CourseViewModel _viewModel;
     private ListBox _courseList = null!;
-
     private DispatcherTimer? _statusTimer;
 
     public event Action<Course>? CourseSelected;
@@ -24,28 +22,12 @@ public class CourseListView : UserControl
         _viewModel = viewModel;
         DataContext = _viewModel;
 
-
-        var timer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromSeconds(3)
-        };
-        timer.Tick += (_, _) =>
-        {
-            _viewModel.StatusMessage = string.Empty;
-            timer.Stop();
-        };
-        timer.Start();
-
         _viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CourseViewModel.StatusMessage) && 
-            !string.IsNullOrEmpty(_viewModel.StatusMessage))
+                !string.IsNullOrEmpty(_viewModel.StatusMessage))
             {
-
-                // Stop any existing timer
                 _statusTimer?.Stop();
-                
-                // Create a new timer
                 _statusTimer = new DispatcherTimer
                 {
                     Interval = TimeSpan.FromSeconds(1)
@@ -56,14 +38,12 @@ public class CourseListView : UserControl
                     _statusTimer.Stop();
                 };
                 _statusTimer.Start();
-
             }
         };
 
-
         Content = BuildLeftPanel();
 
-        AttachedToVisualTree += async (_, _) => await viewModel.LoadCoursesAsync();
+        AttachedToVisualTree += async (_, _) => await _viewModel.LoadCoursesAsync();
     }
 
     private Control BuildLeftPanel()
@@ -156,7 +136,6 @@ public class CourseListView : UserControl
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Margin = new Thickness(8, 0, 8, 0),
-            // Disable virtualization to prevent recycling NullReferenceException
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())
         };
 
@@ -169,7 +148,7 @@ public class CourseListView : UserControl
 
             var cardGrid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto")
+                ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto")
             };
 
             var infoStack = new StackPanel
@@ -193,12 +172,12 @@ public class CourseListView : UserControl
 
             var deleteBtn = new Button
             {
-                Content = "🗑",
-                Width = 30,
-                Height = 30,
+                Content = "⌧",
+                Width = 24,
+                Height = 24,
                 Padding = new Thickness(0),
-                Background = Brushes.Transparent,
-                Foreground = new SolidColorBrush(Color.Parse("#FF4C4C")),
+                Background = new SolidColorBrush(Color.Parse("#FF4C4C")),
+                Foreground = new SolidColorBrush(Color.Parse("#f1ecec")),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, 8, 8)
@@ -213,6 +192,38 @@ public class CourseListView : UserControl
 
             Grid.SetColumn(deleteBtn, 2);
             cardGrid.Children.Add(deleteBtn);
+
+            var studentBtn = new Button
+            {
+                Content = "+",
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(Color.Parse("#515a52")),
+                Foreground = new SolidColorBrush(Color.Parse("#fbf7f7")),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 8, 8)
+            };
+
+        studentBtn.Click += async (_, e) =>
+        {
+            e.Handled = true;
+
+            var dialog = new StudentManagementDialog(course, _viewModel);
+            var parentWindow = TopLevel.GetTopLevel(this) as Window;
+            if (parentWindow == null) return;
+
+            var saved = await dialog.ShowDialogAsync(parentWindow);
+
+            if (saved)
+            {
+                _viewModel.StatusMessage = $"Students updated for {course.Code}";
+            }
+        };
+
+            Grid.SetColumn(studentBtn, 1);
+            cardGrid.Children.Add(studentBtn);
 
             var cardButton = new Button
             {
@@ -229,7 +240,7 @@ public class CourseListView : UserControl
 
             cardButton.Click += (_, _) =>
             {
-                if (course != null) 
+                if (course != null)
                 {
                     CourseSelected?.Invoke(course);
                     _viewModel.StatusMessage = $"Selected: {course.Code}";
@@ -248,7 +259,6 @@ public class CourseListView : UserControl
         Grid.SetRow(scroll, 2);
         leftGrid.Children.Add(scroll);
 
-
         var statusMessage = new TextBlock
         {
             Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
@@ -257,13 +267,11 @@ public class CourseListView : UserControl
             Margin = new Thickness(16, 8, 16, 16)
         };
 
-
         statusMessage.Bind(TextBlock.TextProperty, new Binding(nameof(CourseViewModel.StatusMessage)));
 
         Grid.SetRow(statusMessage, 3);
         leftGrid.Children.Add(statusMessage);
 
         return leftGrid;
-
     }
 }

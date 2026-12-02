@@ -3,7 +3,6 @@ using System.Collections.ObjectModel;
 using ClassAideApp.Data;
 using ClassAideApp.Model;
 using System.Runtime.CompilerServices;
-using Avalonia.Input;
 using Microsoft.Data.Sqlite;
 
 namespace ClassAideApp.ViewModel;
@@ -23,7 +22,6 @@ public class CourseViewModel : INotifyPropertyChanged
     private string _newMiddleName = string.Empty;
     private string _newLastName = string.Empty;
 
-    // getters and setters for each fields
     public string NewCourseCode
     {
         get => _newCourseCode;
@@ -72,7 +70,6 @@ public class CourseViewModel : INotifyPropertyChanged
 
     public CourseViewModel(ICourseRepository repository) => _repository = repository;
 
-    // database query and nonquery methods
     public async Task LoadCoursesAsync()
     {
         try
@@ -149,7 +146,7 @@ public class CourseViewModel : INotifyPropertyChanged
 
         try
         {
-            int id = SelectedCourse.ID; // race condiiton guard
+            int id = SelectedCourse.ID;
             var students = await Task.Run(() => _repository.GetAllStudentsFromCourse(id));
 
             foreach (var s in students)
@@ -180,8 +177,8 @@ public class CourseViewModel : INotifyPropertyChanged
 
         try
         {
-            int id = SelectedCourse.ID; // race condition guard
-            var entry = new Student(NewFirstName, NewMiddleName, NewLastName); // convert a blank middlename to NULL
+            int id = SelectedCourse.ID;
+            var entry = new Student(NewFirstName, NewMiddleName, NewLastName);
             var saved = await Task.Run(() => _repository.AddStudentToCourse(id, entry.FirstName, entry.MiddleName, entry.LastName));
             Students.Add(saved);
 
@@ -216,7 +213,7 @@ public class CourseViewModel : INotifyPropertyChanged
             int id = SelectedCourse.ID;
             if (await Task.Run(() => _repository.DeleteStudentFromCourse(id, student.ID)))
             {
-                await LoadStudentsAsync(); // refresh student list
+                await LoadStudentsAsync();
                 StatusMessage = "Removed student from course";
             }
             else
