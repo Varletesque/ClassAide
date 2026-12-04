@@ -1,13 +1,14 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.Data;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
-using Avalonia.Data;
 
 public class CourseListView : UserControl
 {
@@ -170,6 +171,7 @@ public class CourseListView : UserControl
             Grid.SetColumn(infoStack, 0);
             cardGrid.Children.Add(infoStack);
 
+            // Delete button
             var deleteBtn = new Button
             {
                 Content = "⌧",
@@ -193,6 +195,7 @@ public class CourseListView : UserControl
             Grid.SetColumn(deleteBtn, 2);
             cardGrid.Children.Add(deleteBtn);
 
+            // Student button
             var studentBtn = new Button
             {
                 Content = "+",
@@ -206,25 +209,26 @@ public class CourseListView : UserControl
                 Margin = new Thickness(0, 0, 8, 8)
             };
 
-        studentBtn.Click += async (_, e) =>
-        {
-            e.Handled = true;
-
-            var dialog = new StudentManagementDialog(course, _viewModel);
-            var parentWindow = TopLevel.GetTopLevel(this) as Window;
-            if (parentWindow == null) return;
-
-            var saved = await dialog.ShowDialogAsync(parentWindow);
-
-            if (saved)
+            studentBtn.Click += async (_, e) =>
             {
-                _viewModel.StatusMessage = $"Students updated for {course.Code}";
-            }
-        };
+                e.Handled = true;
+
+                var dialog = new StudentManagementDialog(course, _viewModel);
+                var parentWindow = TopLevel.GetTopLevel(this) as Window;
+                if (parentWindow == null) return;
+
+                var saved = await dialog.ShowDialogAsync(parentWindow);
+
+                if (saved)
+                {
+                    _viewModel.StatusMessage = $"Students updated for {course.Code}";
+                }
+            };
 
             Grid.SetColumn(studentBtn, 1);
             cardGrid.Children.Add(studentBtn);
 
+            // Card button
             var cardButton = new Button
             {
                 Height = 70,
@@ -250,6 +254,25 @@ public class CourseListView : UserControl
             return cardButton;
         });
 
+       
+        searchBox.TextChanged += (_, _) =>
+        {
+            var query = searchBox.Text?.Trim().ToLowerInvariant() ?? "";
+
+            if (string.IsNullOrEmpty(query))
+            {
+                _courseList.ItemsSource = _viewModel.Courses;
+            }
+            else
+            {
+                _courseList.ItemsSource = _viewModel.Courses
+                    .Where(c => c.Code.ToLowerInvariant().Contains(query)
+                             || c.Name.ToLowerInvariant().Contains(query))
+                    .ToList();
+            }
+        };
+     
+
         var scroll = new ScrollViewer
         {
             Content = _courseList,
@@ -259,6 +282,7 @@ public class CourseListView : UserControl
         Grid.SetRow(scroll, 2);
         leftGrid.Children.Add(scroll);
 
+        // ── ROW 3: STATUS MESSAGE ──
         var statusMessage = new TextBlock
         {
             Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
