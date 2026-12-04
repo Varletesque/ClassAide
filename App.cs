@@ -4,8 +4,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using ClassAideApp.Repository;
 using ClassAideApp.ViewModel;
 using System.ComponentModel.DataAnnotations.Schema;
-using Microsoft.Data.Sqlite;
-using ClassAideApp.Data;
 
 namespace ClassAideApp;
 class App : Application
@@ -15,7 +13,7 @@ class App : Application
         Styles.Add(new SimpleTheme());
     }
 
-    public override void OnFrameworkInitializationCompleted()
+    public override async void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -24,24 +22,9 @@ class App : Application
 
             var repo = new CourseRepository(connString);
             var vm = new CourseViewModel(repo);
+         
             desktop.MainWindow = new MainWindow(vm);
-
-            _ = IntializeDatabaseAsync(connString, vm);
         }
         base.OnFrameworkInitializationCompleted();   
-    }
-
-    private static async Task IntializeDatabaseAsync(string conn, CourseViewModel vm)
-    {
-        try
-        {
-            await Task.Run(() => DatabaseInitializer.InitializeAsync(conn, "classaide_schema.sql"));
-            await vm.LoadCoursesAsync();
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine(ex);
-            vm.StatusMessage = "Failed to Initialize database";
-        }
     }
 }
