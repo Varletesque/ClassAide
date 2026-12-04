@@ -9,8 +9,6 @@ using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
 using Avalonia.Data;
 
-using System.Linq;
-
 public class CourseListView : UserControl
 {
     private readonly CourseViewModel _viewModel;
@@ -127,25 +125,6 @@ public class CourseListView : UserControl
             PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 8)
-        };
-
-        searchBox.TextChanged += (_, _) =>
-        {
-          var query = searchBox.Text?.Trim().ToLowerInvariant() ?? "";  
-
-            if (string.IsNullOrEmpty(query))
-            {
-                _courseList.ItemsSource = _viewModel.Courses;
-            }
-            else
-            {
-                var filtered = _viewModel.Courses
-                    .Where(c => c.Code.ToLowerInvariant().Contains(query)
-                            || c.Name.ToLowerInvariant().Contains(query))
-                    .ToList();
-
-                _courseList.ItemsSource = filtered;
-            }
         };
 
         Grid.SetRow(searchBox, 1);
