@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS courses (
 
 CREATE TABLE IF NOT EXISTS students (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_number TEXT NOT NULL UNIQUE,
     first_name  TEXT NOT NULL,
     middle_name TEXT,
     last_name   TEXT NOT NULL
