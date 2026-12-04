@@ -7,6 +7,7 @@ using Avalonia.Metadata;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;   // <-- MUST be here
 
+using System.Linq;
 public class StudentManagementDialog : Window
 {
     private readonly TaskCompletionSource<bool> _tcs = new();
