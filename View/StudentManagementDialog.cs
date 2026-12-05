@@ -97,7 +97,7 @@ public class StudentManagementDialog : Window
             Background = new SolidColorBrush(Color.Parse("#252526")),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
-            ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel>(() => new StackPanel())
+            ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel>(() => new StackPanel())!
         };
 
         studentList.ItemsSource = _viewModel.Students;

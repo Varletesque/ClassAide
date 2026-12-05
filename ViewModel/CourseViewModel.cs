@@ -3,24 +3,34 @@ using System.Collections.ObjectModel;
 using ClassAideApp.Data;
 using ClassAideApp.Model;
 using System.Runtime.CompilerServices;
+using ClassAideApp.Service;
 
 namespace ClassAideApp.ViewModel;
 
 public class CourseViewModel : INotifyPropertyChanged
 {
-    private readonly ICourseRepository _repository;
+    private readonly ICourseRepository _courseRepository;
+    private readonly IStudentRepository _studentRepository;
+    private readonly IGroupRepository _groupRepository;
+    private readonly IRandomPicker _pickerService;
 
     public ObservableCollection<Course> Courses {get;} = new();
+    public ObservableCollection<Student> Students {get;} = new();
+    public ObservableCollection<StudentGroup> Groups {get;} = new();
+
+    private Course? _selectedCourse;
     private string _newCourseCode = string.Empty;
     private string _newCourseName = string.Empty;
     private string _statusMessage = string.Empty;
-
-    public ObservableCollection<Student> Students {get;} = new();
-    private Course? _selectedCourse;
+    
+    private Student? _pickedStudent;
+    private readonly HashSet<int> _pickedStudentIds = new();
     private string _newStudentNumber = string.Empty;
     private string _newFirstName = string.Empty;
     private string _newMiddleName = string.Empty;
     private string _newLastName = string.Empty;
+
+    private int _groupSize = 2; // default value
 
     // getters and setters for each fields
     public string NewCourseCode
@@ -70,19 +80,55 @@ public class CourseViewModel : INotifyPropertyChanged
         get => _selectedCourse;
         set
         {
-            _selectedCourse = value; OnPropertyChanged();
+            if (_selectedCourse == value) return;
+            _selectedCourse = value;
+            OnPropertyChanged();
+
+            ResetActivityState();
             _ = LoadStudentsAsync();
+            _ = LoadGroupsAsync();
         }
     }
 
-    public CourseViewModel(ICourseRepository repository) => _repository = repository;
+    // helper method
+    private void ResetActivityState()
+    {
+        _pickedStudentIds.Clear();
+        PickedStudent = null;
+        Groups.Clear();
+    }
+
+    public Student? PickedStudent
+    {
+        get => _pickedStudent;
+        private set
+        {
+            if (_pickedStudent == value) return;
+            _pickedStudent = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public int GroupSize
+    {
+        get => _groupSize;
+        set {_groupSize = value; OnPropertyChanged();}
+    }
+
+    public CourseViewModel(
+        ICourseRepository courseRepository,
+        IStudentRepository studentRepository,
+        IGroupRepository groupRepository,
+        IRandomPicker? pickerService = null)
+        => (_courseRepository, _studentRepository, _groupRepository, _pickerService)
+            = (courseRepository, studentRepository, groupRepository, pickerService ?? new RandomPickerService());
 
     // database query and nonquery methods
     public async Task LoadCoursesAsync()
     {
         try
         {
-            var courses = await Task.Run(() => _repository.GetAllCourses());
+            var courses = await Task.Run(() => _courseRepository.GetAllCourses());
             Courses.Clear();
             foreach (var c in courses)
             {
@@ -105,7 +151,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
 
         try {
-            var saved = await Task.Run(() => _repository.AddCourse(new Course(NewCourseCode.Trim(), NewCourseName.Trim())));
+            var saved = await Task.Run(() => _courseRepository.AddCourse(new Course(NewCourseCode.Trim(), NewCourseName.Trim())));
             Courses.Add(saved);
 
             NewCourseCode = string.Empty;
@@ -123,7 +169,7 @@ public class CourseViewModel : INotifyPropertyChanged
     {
         try
         {
-            if(await Task.Run(() => _repository.DeleteCourse(course.ID)))
+            if(await Task.Run(() => _courseRepository.DeleteCourse(course.ID)))
             {
                 if (SelectedCourse?.ID == course.ID)
                     SelectedCourse = null;
@@ -152,7 +198,7 @@ public class CourseViewModel : INotifyPropertyChanged
         {
             var course = SelectedCourse;
             var id = course.ID;
-            var students = await Task.Run(() => _repository.GetAllStudentsFromCourse(id));
+            var students = await Task.Run(() => _studentRepository.GetAllStudentsFromCourse(id));
 
             if (SelectedCourse?.ID != id) return;
             Students.Clear();
@@ -192,7 +238,7 @@ public class CourseViewModel : INotifyPropertyChanged
             // since middle can be null, requires extra work
             string? middle = string.IsNullOrWhiteSpace(NewMiddleName) ? null : NewMiddleName.Trim();
             var entry = new Student(NewStudentNumber.Trim(), NewFirstName.Trim(), middle, NewLastName.Trim()); // convert a blank middlename to NULL
-            var saved = await Task.Run(() => _repository.AddStudentToCourse(id, entry));            
+            var saved = await Task.Run(() => _studentRepository.AddStudentToCourse(id, entry));            
 
             if (saved.Outcome == StudentOutcome.AlreadyAdded)
             {
@@ -234,9 +280,14 @@ public class CourseViewModel : INotifyPropertyChanged
         try
         {
             int id = SelectedCourse.ID;
-            if (await Task.Run(() => _repository.DeleteStudentFromCourse(id, student.ID)))
+            if (await Task.Run(() => _studentRepository.DeleteStudentFromCourse(id, student.ID)))
             {
+                _pickedStudentIds.Remove(student.ID);
+                if (PickedStudent?.ID == student.ID)
+                    PickedStudent = null;
+
                 await LoadStudentsAsync(); // refresh student list
+                await LoadGroupsAsync();
                 StatusMessage = "Removed student from course";
             }
             else
@@ -250,7 +301,152 @@ public class CourseViewModel : INotifyPropertyChanged
             StatusMessage = "Couldn't delete student";
         }
     }
+
+    public async Task LoadGroupsAsync()
+    {
+        Groups.Clear();
+
+        if (SelectedCourse is null) return;
+
+        try
+        {
+            var course = SelectedCourse;
+            var id = course.ID;
+            var groups = await Task.Run(() => _groupRepository.GetGroupsForCourse(id));
+
+            if (SelectedCourse?.ID != id) return;
+            Groups.Clear();
+
+            foreach (var g in groups)
+            {
+                Groups.Add(g);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            StatusMessage = "Couldn't load groups";
+        }
+    }
+
+    public async Task SaveGroupsAsync()
+    {
+        if (SelectedCourse is null)
+        {
+            StatusMessage = "No course selected";
+            return;
+        }
+
+        if (Groups.Count == 0)
+        {
+            StatusMessage = "No groups to save";
+            return;
+        }
+
+        try
+        {
+            var course = SelectedCourse;
+            var id = course.ID;
+            var snapshot = Groups.ToList();
+            var saved = await Task.Run(() => _groupRepository.SaveGroupsForCourse(id, snapshot));
+
+            if (SelectedCourse?.ID != id)
+            {
+                StatusMessage = $"Groups saved for {course.Code} - {course.Name}";
+                return;
+            }
+
+            Groups.Clear();
+            foreach (var g in saved)
+            {
+                Groups.Add(g);
+            }
+
+            StatusMessage = $"Saved {saved.Count} group(s)";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            StatusMessage = "Couldn't save groups";
+        }
+    }
+
+    public async Task DeleteGroupsAsync()
+    {
+        if (SelectedCourse is null)
+        {
+            StatusMessage = "No course selected";
+            return;
+        }
+
+        try
+        {
+            var course = SelectedCourse;
+            var id = course.ID;
+            bool deleted = await Task.Run(() => _groupRepository.DeleteGroupsForCourse(id));
+
+            if (SelectedCourse?.ID == id)
+                Groups.Clear();
+
+            StatusMessage = deleted ? "Deleted saved groups" : "Cleared groups";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            StatusMessage = "Couldn't delete groups";
+        }
+    }
     
+    public void PickRandomStudent()
+    {
+        if (SelectedCourse is null || Students.Count == 0)
+        {
+            StatusMessage = "No students available to pick";
+            return;
+        }
+
+        var picked = _pickerService.GetRandomStudent(Students, _pickedStudentIds);
+        if (picked is null)
+        {
+            StatusMessage = "All students have already been picked. Reset to pick again.";
+            return;
+        }
+
+        _pickedStudentIds.Add(picked.ID);
+        PickedStudent = picked;
+        StatusMessage = $"Picked {picked} ({_pickedStudentIds.Count}/{Students.Count})";
+    }
+
+    public void ResetPickedStudents()
+    {
+        _pickedStudentIds.Clear();
+        PickedStudent = null;
+        StatusMessage = "Picker reset";
+    }
+
+    public void GenerateGroups()
+    {
+        if (SelectedCourse is null || Students.Count == 0)
+        {
+            StatusMessage = "No students available to group";
+            return;
+        }
+
+        if (GroupSize <= 0)
+        {
+            StatusMessage = "Group size must be at least 1";
+            return;
+        }
+
+        Groups.Clear();
+        foreach (var group in _pickerService.GetRandomGroup(Students, GroupSize, startIndex: 1))
+        {
+            Groups.Add(group);
+        }
+
+        StatusMessage = $"Created {Groups.Count} group(s)";
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
