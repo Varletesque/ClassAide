@@ -136,7 +136,7 @@ public class CourseListView : UserControl
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Margin = new Thickness(8, 0, 8, 0),
-            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())
+            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
 
         _courseList.ItemsSource = _viewModel.Courses;
