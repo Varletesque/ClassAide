@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using ClassAideApp.Repository;
 using ClassAideApp.ViewModel;
 using ClassAideApp.Data;
+using ClassAideApp.Service;
 
 namespace ClassAideApp;
 class App : Application
@@ -21,7 +22,7 @@ class App : Application
             string connString = $"Data Source={dbPath};Foreign Keys=True";
 
             var repo = new CourseRepository(connString);
-            var vm = new CourseViewModel(repo);
+            var vm = new CourseViewModel(repo, new RandomPickerService());
             desktop.MainWindow = new MainWindow(vm);
 
             _ = IntializeDatabaseAsync(connString, vm);
