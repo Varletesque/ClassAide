@@ -3,7 +3,7 @@ using ClassAideApp.Model;
 
 namespace ClassAideApp.Service;
 
-public class RandomPickerService
+public class RandomPickerService : IRandomPicker
 {
     private readonly Random _rng;
 
