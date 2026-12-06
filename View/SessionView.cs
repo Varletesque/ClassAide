@@ -1,11 +1,18 @@
+// SessionView.cs (ready for View team implementation)
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using ClassAideApp.ViewModel;
 
 public class SessionView : UserControl
 {
-    public SessionView()
+    private readonly CourseViewModel _viewModel;
+
+    public SessionView(CourseViewModel viewModel)
     {
+        _viewModel = viewModel;
+        DataContext = _viewModel;
+
         Content = new TextBlock
         {
             Text = "Select a class from the left to begin",

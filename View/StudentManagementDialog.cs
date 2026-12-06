@@ -1,45 +1,45 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Metadata;
 using ClassAideApp.Model;
-using ClassAideApp.ViewModel;   // <-- MUST be here
+using ClassAideApp.ViewModel;
 
 public class StudentManagementDialog : Window
 {
     private readonly TaskCompletionSource<bool> _tcs = new();
-    private readonly Course _course;              // only once
-    private readonly CourseViewModel _viewModel;  // only once
+    private readonly Course _course;
+    private readonly CourseViewModel _viewModel;
 
     public StudentManagementDialog(Course course, CourseViewModel viewModel)
-{
-    _course = course;
-    _viewModel = viewModel;
-    
-    Title = $"Manage Students - {course.Code}";
-    Width = 450;
-    Height = 550;
-    WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
-    Content = BuildUI();
-
-    // Load students AFTER the UI is built, and await it
-    Opened += async (_, _) =>
     {
-        try
-        {
-            _viewModel.SelectedCourse = course;
-            await _viewModel.LoadStudentsAsync();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"LoadStudentsAsync crashed: {ex}");
-        }
-    };
+        _course = course;
+        _viewModel = viewModel;
+        DataContext = _viewModel;
 
-}
+        Title = $"Manage Students - {course.Code}";
+        Width = 560;
+        Height = 550;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        Content = BuildUI();
+
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                _viewModel.SelectedCourse = _course;
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"LoadStudentsAsync failed: {ex}");
+            }
+        };
+    }
 
     public Task<bool> ShowDialogAsync(Window parent)
     {
@@ -50,11 +50,10 @@ public class StudentManagementDialog : Window
         catch (Exception ex)
         {
             Console.WriteLine($"ShowDialog failed: {ex.Message}");
-            _tcs.SetResult(false);
+            _tcs.TrySetResult(false);
         }
         return _tcs.Task;
     }
-
 
     private Control BuildUI()
     {
@@ -72,18 +71,20 @@ public class StudentManagementDialog : Window
             Margin = new Thickness(0, 0, 0, 12)
         };
 
-        var firstNameInput = new TextBox { PlaceholderText = "First Name", Width = 100 };
-        var middleInput = new TextBox { PlaceholderText = "M.I.", Width = 50 };
-        var lastNameInput = new TextBox { PlaceholderText = "Last Name", Width = 100 };
+        var studentNumberInput = new TextBox { PlaceholderText = "Student #", Width = 110 };
+        var firstNameInput = new TextBox { PlaceholderText = "First Name", Width = 115 };
+        var middleInput = new TextBox { PlaceholderText = "M.I.", Width = 55 };
+        var lastNameInput = new TextBox { PlaceholderText = "Last Name", Width = 115 };
 
         var addBtn = new Button
         {
             Content = "Add",
             Background = new SolidColorBrush(Color.Parse("#2E7D32")),
             Foreground = Brushes.White,
-            Padding = new Thickness(12, 6)
+            Padding = new Thickness(14, 6)
         };
 
+        inputRow.Children.Add(studentNumberInput);
         inputRow.Children.Add(firstNameInput);
         inputRow.Children.Add(middleInput);
         inputRow.Children.Add(lastNameInput);
@@ -97,12 +98,12 @@ public class StudentManagementDialog : Window
             Background = new SolidColorBrush(Color.Parse("#252526")),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
-            ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel>(() => new StackPanel())!
+            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
 
         studentList.ItemsSource = _viewModel.Students;
 
-        studentList.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<Student>((student, _) =>
+        studentList.ItemTemplate = new FuncDataTemplate<Student>((student, _) =>
         {
             if (student == null) return new Border { Height = 0 };
 
@@ -110,7 +111,7 @@ public class StudentManagementDialog : Window
 
             var nameBlock = new TextBlock
             {
-                Text = $"{student.FirstName} {student.LastName}".Trim(),
+                Text = $"{student.StudentNumber} — {student}",
                 Foreground = Brushes.White,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 4, 0, 4)
@@ -127,7 +128,8 @@ public class StudentManagementDialog : Window
                 Background = new SolidColorBrush(Color.Parse("#FF4C4C")),
                 Foreground = Brushes.White,
                 Margin = new Thickness(0, 0, 8, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
             };
             removeBtn.Click += async (_, _) =>
             {
@@ -142,7 +144,7 @@ public class StudentManagementDialog : Window
         Grid.SetRow(studentList, 1);
         rootGrid.Children.Add(studentList);
 
-        // ── ROW 2: CLOSE BUTTON ──
+        // ── ROW 2: CLOSE BUTTONS ──
         var buttonRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -153,7 +155,7 @@ public class StudentManagementDialog : Window
 
         var saveBtn = new Button
         {
-            Content = "Save",
+            Content = "Done",
             Padding = new Thickness(16, 6),
             Background = new SolidColorBrush(Color.Parse("#2E7D32")),
             Foreground = Brushes.White
@@ -175,27 +177,31 @@ public class StudentManagementDialog : Window
         // ── EVENT HANDLERS ──
         addBtn.Click += async (_, _) =>
         {
+            _viewModel.NewStudentNumber = studentNumberInput.Text?.Trim() ?? "";
             _viewModel.NewFirstName = firstNameInput.Text?.Trim() ?? "";
             _viewModel.NewMiddleName = middleInput.Text?.Trim() ?? "";
             _viewModel.NewLastName = lastNameInput.Text?.Trim() ?? "";
 
             await _viewModel.AddStudentAsync();
 
-            firstNameInput.Text = "";
-            middleInput.Text = "";
-            lastNameInput.Text = "";
+            if (string.IsNullOrEmpty(_viewModel.NewStudentNumber))
+            {
+                studentNumberInput.Text = "";
+                firstNameInput.Text = "";
+                middleInput.Text = "";
+                lastNameInput.Text = "";
+            }
         };
 
-        saveBtn.Click += async (_, _) =>
+        saveBtn.Click += (_, _) =>
         {
-           
-            _tcs.SetResult(true);
+            _tcs.TrySetResult(true);
             Close();
         };
 
         cancelBtn.Click += (_, _) =>
         {
-            _tcs.SetResult(false);
+            _tcs.TrySetResult(false);
             Close();
         };
 

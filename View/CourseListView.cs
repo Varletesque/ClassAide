@@ -14,6 +14,7 @@ public class CourseListView : UserControl
 {
     private readonly CourseViewModel _viewModel;
     private ListBox _courseList = null!;
+    private TextBox _searchBox = null!;
     private DispatcherTimer? _statusTimer;
 
     public event Action<Course>? CourseSelected;
@@ -25,13 +26,13 @@ public class CourseListView : UserControl
 
         _viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(CourseViewModel.StatusMessage) && 
+            if (e.PropertyName == nameof(CourseViewModel.StatusMessage) &&
                 !string.IsNullOrEmpty(_viewModel.StatusMessage))
             {
                 _statusTimer?.Stop();
                 _statusTimer = new DispatcherTimer
                 {
-                    Interval = TimeSpan.FromSeconds(1)
+                    Interval = TimeSpan.FromSeconds(2)
                 };
                 _statusTimer.Tick += (_, _) =>
                 {
@@ -42,9 +43,24 @@ public class CourseListView : UserControl
             }
         };
 
+        _viewModel.Courses.CollectionChanged += (_, _) => ApplyCourseFilter();
+
         Content = BuildLeftPanel();
 
         AttachedToVisualTree += async (_, _) => await _viewModel.LoadCoursesAsync();
+    }
+
+    private void ApplyCourseFilter()
+    {
+        if (_courseList is null) return;
+
+        var query = _searchBox?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
+        _courseList.ItemsSource = string.IsNullOrEmpty(query)
+            ? _viewModel.Courses
+            : _viewModel.Courses
+                .Where(c => c.Code.ToLowerInvariant().Contains(query)
+                         || c.Name.ToLowerInvariant().Contains(query))
+                .ToList();
     }
 
     private Control BuildLeftPanel()
@@ -117,7 +133,7 @@ public class CourseListView : UserControl
         leftGrid.Children.Add(headerStack);
 
         // ── ROW 1: SEARCH BOX ──
-        var searchBox = new TextBox
+        _searchBox = new TextBox
         {
             PlaceholderText = "Search...",
             Margin = new Thickness(16, 0, 16, 16),
@@ -127,9 +143,10 @@ public class CourseListView : UserControl
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 8)
         };
+        _searchBox.TextChanged += (_, _) => ApplyCourseFilter();
 
-        Grid.SetRow(searchBox, 1);
-        leftGrid.Children.Add(searchBox);
+        Grid.SetRow(_searchBox, 1);
+        leftGrid.Children.Add(_searchBox);
 
         // ── ROW 2: COURSE LIST ──
         _courseList = new ListBox
@@ -162,7 +179,7 @@ public class CourseListView : UserControl
 
             infoStack.Children.Add(new TextBlock
             {
-                Text = $"{course.Code ?? "?"} | {course.Name ?? "Unknown"}",
+                Text = $"{course.Code} | {course.Name}",
                 FontWeight = FontWeight.Bold,
                 Foreground = Brushes.White,
                 TextWrapping = TextWrapping.Wrap
@@ -188,8 +205,7 @@ public class CourseListView : UserControl
             deleteBtn.Click += async (_, e) =>
             {
                 e.Handled = true;
-                if (course != null)
-                    await _viewModel.DeleteCourseAsync(course);
+                await _viewModel.DeleteCourseAsync(course);
             };
 
             Grid.SetColumn(deleteBtn, 2);
@@ -244,34 +260,13 @@ public class CourseListView : UserControl
 
             cardButton.Click += (_, _) =>
             {
-                if (course != null)
-                {
-                    CourseSelected?.Invoke(course);
-                    _viewModel.StatusMessage = $"Selected: {course.Code}";
-                }
+                _viewModel.SelectedCourse = course;
+                CourseSelected?.Invoke(course);
+                _viewModel.StatusMessage = $"Selected: {course.Code}";
             };
 
             return cardButton;
         });
-
-       
-        searchBox.TextChanged += (_, _) =>
-        {
-            var query = searchBox.Text?.Trim().ToLowerInvariant() ?? "";
-
-            if (string.IsNullOrEmpty(query))
-            {
-                _courseList.ItemsSource = _viewModel.Courses;
-            }
-            else
-            {
-                _courseList.ItemsSource = _viewModel.Courses
-                    .Where(c => c.Code.ToLowerInvariant().Contains(query)
-                             || c.Name.ToLowerInvariant().Contains(query))
-                    .ToList();
-            }
-        };
-     
 
         var scroll = new ScrollViewer
         {
