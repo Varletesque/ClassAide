@@ -1,17 +1,20 @@
 using Avalonia;
-using Avalonia.Themes.Simple;
 using Avalonia.Controls.ApplicationLifetimes;
-using ClassAideApp.Repository;
-using ClassAideApp.ViewModel;
+using Avalonia.Styling;
+using Avalonia.Themes.Simple;
 using ClassAideApp.Data;
+using ClassAideApp.Repository;
 using ClassAideApp.Service;
+using ClassAideApp.ViewModel;
 
 namespace ClassAideApp;
+
 class App : Application
 {
     public override void Initialize()
     {
         Styles.Add(new SimpleTheme());
+        RequestedThemeVariant = ThemeVariant.Dark;
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -19,33 +22,36 @@ class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             string dbPath = Path.Combine(AppContext.BaseDirectory, "classaide.db");
+            string schemaPath = Path.Combine(AppContext.BaseDirectory, "classaide_schema.sql");
             string connString = $"Data Source={dbPath};Foreign Keys=True";
 
-            var repo = new CourseRepository(connString);
             var vm = new CourseViewModel(
                 new CourseRepository(connString),
                 new StudentRepository(connString),
                 new GroupRepository(connString),
+                new AttendanceRepository(connString),
                 new RandomPickerService()
             );
+
             desktop.MainWindow = new MainWindow(vm);
 
-            _ = IntializeDatabaseAsync(connString, vm);
+            _ = InitializeDatabaseAsync(connString, schemaPath, vm);
         }
-        base.OnFrameworkInitializationCompleted();   
+
+        base.OnFrameworkInitializationCompleted();
     }
 
-    private static async Task IntializeDatabaseAsync(string conn, CourseViewModel vm)
+    private static async Task InitializeDatabaseAsync(string conn, string schemaPath, CourseViewModel vm)
     {
         try
         {
-            await Task.Run(() => DatabaseInitializer.InitializeAsync(conn, "classaide_schema.sql"));
+            await DatabaseInitializer.InitializeAsync(conn, schemaPath);
             await vm.LoadCoursesAsync();
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex);
-            vm.StatusMessage = "Failed to Initialize database";
+            vm.StatusMessage = "Failed to initialize database";
         }
     }
 }

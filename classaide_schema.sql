@@ -9,11 +9,11 @@ CREATE TABLE IF NOT EXISTS courses (
 );
 
 CREATE TABLE IF NOT EXISTS students (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
     student_number TEXT NOT NULL UNIQUE,
-    first_name  TEXT NOT NULL,
-    middle_name TEXT,
-    last_name   TEXT NOT NULL
+    first_name     TEXT NOT NULL,
+    middle_name    TEXT,
+    last_name      TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS course_students (
@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS idx_course_students_student ON course_students(studen
 CREATE TABLE IF NOT EXISTS student_groups (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     course_id INTEGER NOT NULL,
-    `name`      TEXT NOT NULL,
+    `name`    TEXT NOT NULL,
     CONSTRAINT uq_group_course UNIQUE (id, course_id),  -- lets group_members point at (group, course) together
     CONSTRAINT fk_group_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
 );
@@ -45,3 +45,23 @@ CREATE TABLE IF NOT EXISTS group_members (
         REFERENCES course_students(course_id, student_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_members_student ON group_members(student_id);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_id INTEGER NOT NULL,
+    `date`    TEXT    NOT NULL, -- ISO 'yyyy-MM-dd'
+    CONSTRAINT uq_sessions_course_date UNIQUE (course_id, `date`),
+    CONSTRAINT fk_sessions_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_course ON sessions(course_id);
+
+CREATE TABLE IF NOT EXISTS attendance (
+    session_id INTEGER NOT NULL,
+    student_id INTEGER NOT NULL,
+    present    INTEGER NOT NULL,
+    PRIMARY KEY (session_id, student_id),
+    CONSTRAINT ck_attendance_present CHECK (present IN (0, 1)),
+    CONSTRAINT fk_attendance_session FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+    CONSTRAINT fk_attendance_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_student ON attendance(student_id);
