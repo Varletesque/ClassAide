@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
 using Avalonia.Themes.Simple;
 using ClassAideApp.Data;
 using ClassAideApp.Repository;
@@ -13,6 +14,7 @@ class App : Application
     public override void Initialize()
     {
         Styles.Add(new SimpleTheme());
+        RequestedThemeVariant = ThemeVariant.Dark;
     }
 
     public override void OnFrameworkInitializationCompleted()
