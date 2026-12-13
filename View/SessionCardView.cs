@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Avalonia;
@@ -7,7 +6,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -21,12 +19,14 @@ public class SessionCardView : UserControl
     private readonly Action _onSaveAndClose;
 
     private Control _attendanceBodyView = null!;
-    private Control _randomToolsBodyView = null!;
+    private GroupMakerView _groupMakerView = null!;
+    private StudentPickerView _pickerView = null!;
     private ContentControl _bodyHost = null!;
     
     private TextBlock _courseHeaderText = null!;
     private Button _attendanceTabButton = null!;
     private Button _randomToolsTabButton = null!;
+    private Button _pickerTabButton = null!;
     private ListBox _studentCardsList = null!;
     private TextBlock _emptyRosterText = null!;
     private TextBlock _studentCountText = null!;
@@ -40,7 +40,8 @@ public class SessionCardView : UserControl
         DataContext = _viewModel;
 
         _attendanceBodyView = BuildAttendanceBody();
-        _randomToolsBodyView = BuildRandomToolsBody();
+        _groupMakerView = new GroupMakerView(_viewModel);
+        _pickerView = new StudentPickerView(_viewModel);
         
         Content = BuildMainLayout();
         
@@ -48,7 +49,17 @@ public class SessionCardView : UserControl
         this.DetachedFromVisualTree += (_, _) => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         
         UpdateHeaderDate();
-        SetActiveTab(showRandomTools: false);
+        SetActiveTab("Attendance");
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => 
+        {
+            UpdateHeaderDate();
+        });
+    }
+
+    public void ForceUpdateDate()
+    {
+        UpdateHeaderDate();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -71,19 +82,37 @@ public class SessionCardView : UserControl
         }
     }
 
-    private void SetActiveTab(bool showRandomTools)
+    private void SetActiveTab(string tabName)
     {
         if (_bodyHost == null) return;
+
+        _attendanceTabButton.Foreground = Brushes.Gray;
+        _attendanceTabButton.BorderBrush = Brushes.Transparent;
         
-        _bodyHost.Content = showRandomTools ? _randomToolsBodyView : _attendanceBodyView;
+        _randomToolsTabButton.Foreground = Brushes.Gray;
+        _randomToolsTabButton.BorderBrush = Brushes.Transparent;
+        
+        _pickerTabButton.Foreground = Brushes.Gray;
+        _pickerTabButton.BorderBrush = Brushes.Transparent;
 
-        _attendanceTabButton.BorderBrush = new SolidColorBrush(
-            Color.Parse(showRandomTools ? "#3A3A3D" : "#2E7D32"));
-        _attendanceTabButton.Foreground = showRandomTools ? Brushes.Gray : Brushes.White;
-
-        _randomToolsTabButton.BorderBrush = new SolidColorBrush(
-            Color.Parse(showRandomTools ? "#2E7D32" : "#3A3A3D"));
-        _randomToolsTabButton.Foreground = showRandomTools ? Brushes.White : Brushes.Gray;
+        if (tabName == "Attendance")
+        {
+            _bodyHost.Content = _attendanceBodyView;
+            _attendanceTabButton.Foreground = Brushes.White;
+            _attendanceTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
+        }
+        else if (tabName == "GroupMaker")
+        {
+            _bodyHost.Content = _groupMakerView;
+            _randomToolsTabButton.Foreground = Brushes.White;
+            _randomToolsTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
+        }
+        else if (tabName == "Picker")
+        {
+            _bodyHost.Content = _pickerView;
+            _pickerTabButton.Foreground = Brushes.White;
+            _pickerTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
+        }
     }
 
     private Control BuildMainLayout()
@@ -204,7 +233,7 @@ public class SessionCardView : UserControl
             BorderThickness = new Thickness(0, 0, 0, 2),
             BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"))
         };
-        _attendanceTabButton.Click += (_, _) => SetActiveTab(showRandomTools: false);
+        _attendanceTabButton.Click += (_, _) => SetActiveTab("Attendance");
 
         _randomToolsTabButton = new Button
         {
@@ -217,9 +246,9 @@ public class SessionCardView : UserControl
             BorderThickness = new Thickness(0, 0, 0, 2),
             BorderBrush = Brushes.Transparent
         };
-        _randomToolsTabButton.Click += (_, _) => SetActiveTab(showRandomTools: true);
+        _randomToolsTabButton.Click += (_, _) => SetActiveTab("GroupMaker");
 
-        var pickerTabButton = new Button
+        _pickerTabButton = new Button
         {
             Content = "PICKER",
             Background = Brushes.Transparent,
@@ -230,11 +259,11 @@ public class SessionCardView : UserControl
             BorderThickness = new Thickness(0, 0, 0, 2),
             BorderBrush = Brushes.Transparent
         };
-        pickerTabButton.Click += (_, _) => SetActiveTab(showRandomTools: true); 
+        _pickerTabButton.Click += (_, _) => SetActiveTab("Picker"); 
 
         tabsStack.Children.Add(_attendanceTabButton);
         tabsStack.Children.Add(_randomToolsTabButton);
-        tabsStack.Children.Add(pickerTabButton);
+        tabsStack.Children.Add(_pickerTabButton);
 
         return tabsStack;
     }
@@ -556,43 +585,5 @@ public class SessionCardView : UserControl
         stateStack.Children.Add(aBtn);
 
         return stateStack;
-    }
-
-    private Control BuildRandomToolsBody()
-    {
-        return new GroupMakerView(_viewModel);
-    }
-
-    private static Control BuildGroupCard(StudentGroup group)
-    {
-        var groupBorder = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8),
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-
-        var groupStack = new StackPanel { Spacing = 4 };
-        groupStack.Children.Add(new TextBlock
-        {
-            Text = group.DisplayName,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        string membersText = group.GroupMembers.Count == 0
-            ? "No members"
-            : string.Join(", ", group.GroupMembers.Select(m => m.ToString()));
-
-        groupStack.Children.Add(new TextBlock
-        {
-            Text = membersText,
-            Foreground = new SolidColorBrush(Color.Parse("#D0D0D0")),
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        groupBorder.Child = groupStack;
-        return groupBorder;
     }
 }

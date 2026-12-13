@@ -6,7 +6,6 @@ using ClassAideApp.Model;
 
 public class AddCourseDialog : Window
 {
-    // We use a TaskCompletionSource to await the result of the dialog
     private readonly TaskCompletionSource<Course?> _tcs = new();
 
     public AddCourseDialog()
@@ -24,11 +23,9 @@ public class AddCourseDialog : Window
             Spacing = 12
         };
 
-        // Inputs
-        var codeBox = new TextBox { PlaceholderText = "Course Code (e.g., CS101)" };
-        var nameBox = new TextBox { PlaceholderText = "Course Name (e.g., Software Dev)" };
+        var codeBox = new TextBox { Watermark = "Course Code (e.g., CS101)" };
+        var nameBox = new TextBox { Watermark = "Course Name (e.g., Software Dev)" };
 
-        // Buttons
         var buttonRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -39,7 +36,7 @@ public class AddCourseDialog : Window
         var cancelBtn = new Button { Content = "Cancel" };
         cancelBtn.Click += (_, _) => 
         {
-            _tcs.SetResult(null); // Return null if cancelled
+            _tcs.SetResult(null);
             Close();
         };
 
@@ -52,10 +49,10 @@ public class AddCourseDialog : Window
         saveBtn.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(codeBox.Text) || string.IsNullOrWhiteSpace(nameBox.Text))
-                return; // Don't close if inputs are empty
+                return;
 
             var newCourse = new Course(codeBox.Text.Trim(), nameBox.Text.Trim());
-            _tcs.SetResult(newCourse); // Return the new course
+            _tcs.SetResult(newCourse);
             Close();
         };
 
@@ -71,7 +68,6 @@ public class AddCourseDialog : Window
         Content = panel;
     }
 
-    // waits for the dialog to close
     public Task<Course?> ShowDialogAsync(Window owner)
     {
         ShowDialog(owner);

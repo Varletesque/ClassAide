@@ -165,11 +165,11 @@ public class CourseListView : UserControl
     {
         _searchBox = new TextBox
         {
-            PlaceholderText = "Search classes...",
+            Watermark = "Search classes...",
             Margin = new Thickness(16, 0, 16, 12),
             Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
             Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
+            WatermarkForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 8)
         };
@@ -189,7 +189,6 @@ public class CourseListView : UserControl
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
 
-        // Constrain items to sidebar width so long course names wrap cleanly
         ScrollViewer.SetHorizontalScrollBarVisibility(_courseList, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(_courseList, ScrollBarVisibility.Auto);
 
@@ -283,7 +282,6 @@ public class CourseListView : UserControl
             CourseSelected?.Invoke(course);
             _viewModel.StatusMessage = $"Selected: {course.Code}";
             
-            // WAIT for the background database loads to finish before the UI switches
             await _viewModel.WaitForPendingLoadsAsync(); 
         };
 

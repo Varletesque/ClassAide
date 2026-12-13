@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
@@ -6,8 +7,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
 
@@ -19,10 +22,12 @@ public class SessionView : UserControl
     private Control _sessionHistoryView = null!;
     private SessionCardView _sessionCardView = null!;
 
-    // Session history view fields
     private TextBlock _historyCourseHeaderText = null!;
     private TextBlock _historyStatsText = null!;
     private WrapPanel _sessionListPanel = null!;
+    
+    private bool _isRefreshing = false;
+    private List<Session> _localDraftSessions = new();
 
     public SessionView(CourseViewModel viewModel)
     {
@@ -35,11 +40,19 @@ public class SessionView : UserControl
             onBackToHistory: () => 
             {
                 Content = _sessionHistoryView;
+                _isRefreshing = false;
                 RefreshSessionHistory();
             }, 
-            onSaveAndClose: () => 
+            onSaveAndClose: async () => 
             {
+                await _viewModel.WaitForPendingLoadsAsync();
+                _localDraftSessions.Clear();
+                
+                await _viewModel.LoadSessionsAsync();
+                await _viewModel.WaitForPendingLoadsAsync();
+                
                 Content = _sessionHistoryView;
+                _isRefreshing = false;
                 RefreshSessionHistory();
             }
         );
@@ -59,16 +72,20 @@ public class SessionView : UserControl
 
     private void OnSessionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (Content == _sessionHistoryView)
+        if (Content != _sessionHistoryView) return;
+        
+        Dispatcher.UIThread.Post(() => 
         {
+            _isRefreshing = false;
             RefreshSessionHistory();
-        }
+        });
     }
 
     private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(CourseViewModel.SelectedCourse))
         {
+            _localDraftSessions.Clear();
             await _viewModel.WaitForPendingLoadsAsync();
             UpdateActiveView();
         }
@@ -87,6 +104,7 @@ public class SessionView : UserControl
 
             _historyCourseHeaderText.Text = $"{selectedCourse.Code} | {selectedCourse.Name}";
             Content = _sessionHistoryView;
+            _isRefreshing = false;
             RefreshSessionHistory();
         }
         catch (Exception ex)
@@ -166,19 +184,18 @@ public class SessionView : UserControl
             
             if (chosenDate is not null)
             {
-                bool exists = _viewModel.Sessions.Any(s => s.Date == chosenDate);
+                bool exists = _viewModel.Sessions.Any(s => s.Date == chosenDate) || 
+                              _localDraftSessions.Any(s => s.Date == chosenDate);
                 
                 if (!exists)
                 {
                     int currentCourseId = _viewModel.SelectedCourse?.ID ?? 0;
                     var draftSession = new Session(0, chosenDate, currentCourseId);
-                    _viewModel.Sessions.Add(draftSession);
+                    _localDraftSessions.Add(draftSession);
                 }
 
-                _viewModel.SelectedDate = chosenDate;
-                await _viewModel.WaitForPendingLoadsAsync();
-
-                Content = _sessionCardView; 
+                _isRefreshing = false;
+                RefreshSessionHistory();
             }
         };
 
@@ -215,7 +232,6 @@ public class SessionView : UserControl
         return rootGrid;
     }
 
-    // REMOVED "Late" from the signature and the text
     private Control BuildSessionCard(Session session, int presentCount, int absentCount, int groupCount, int pickCount)
     {
         var cardBorder = new Border
@@ -223,7 +239,8 @@ public class SessionView : UserControl
             Background = new SolidColorBrush(Color.Parse("#2D2D30")),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16),
-            Width = 350
+            Width = 350,
+            Margin = new Thickness(0, 0, 16, 16)
         };
 
         var stack = new StackPanel { Spacing = 12 };
@@ -261,7 +278,8 @@ public class SessionView : UserControl
             Content = "⌧", 
             Background = Brushes.Transparent, 
             Foreground = new SolidColorBrush(Color.Parse("#FF4C4C")),
-            FontSize = 16
+            FontSize = 16,
+            Padding = new Thickness(8)
         };
         
         deleteBtn.Click += async (_, e) => 
@@ -270,15 +288,29 @@ public class SessionView : UserControl
             
             if (session.ID == 0)
             {
-                _viewModel.Sessions.Remove(session);
-            }
-            else
-            {
-                _viewModel.SelectedDate = session.Date; 
-                await _viewModel.DeleteAttendanceSessionAsync(); 
+                _localDraftSessions.RemoveAll(s => s.Date == session.Date && s.ID == 0);
+                _isRefreshing = false;
+                RefreshSessionHistory();
+                return;
             }
             
-            RefreshSessionHistory(); 
+            try
+            {
+                _viewModel.SelectedDate = session.Date; 
+                await _viewModel.WaitForPendingLoadsAsync(); 
+                await _viewModel.DeleteAttendanceSessionAsync(); 
+                await _viewModel.WaitForPendingLoadsAsync(); 
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Delete Error: {ex.Message}");
+            }
+
+            if (Content == _sessionHistoryView)
+            {
+                _isRefreshing = false;
+                RefreshSessionHistory(); 
+            }
         };
         
         Grid.SetColumn(deleteBtn, 2);
@@ -306,52 +338,73 @@ public class SessionView : UserControl
 
         cardBorder.Child = stack;
 
-        var cardButton = new Button
+        // Use PointerPressed instead of a wrapper button to prevent event bubbling conflicts
+        cardBorder.PointerPressed += async (_, e) =>
         {
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
-            Margin = new Thickness(0, 0, 0, 16),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
-            Content = cardBorder
-        };
+            if (e.Source is Button) return;
 
-        cardButton.Click += async (_, _) =>
-        {
             _viewModel.SelectedDate = session.Date;
             await _viewModel.WaitForPendingLoadsAsync();
             Content = _sessionCardView;
+            _sessionCardView.ForceUpdateDate();
         };
 
-        return cardButton;
+        return cardBorder;
     }
 
-    private async void RefreshSessionHistory()
+    private void RefreshSessionHistory()
     {
-        if (_sessionListPanel == null) return;
-        
-        _sessionListPanel.Children.Clear();
+        if (Content != _sessionHistoryView) return;
+        if (_isRefreshing) return; 
+        _isRefreshing = true;
 
-        var sessions = _viewModel.Sessions;
-        
-        _historyStatsText.Text = $"{sessions.Count} sessions";
-
-        foreach (var session in sessions)
+        try
         {
-            // Load the stats for this specific session
-            _viewModel.SelectedDate = session.Date;
-            await _viewModel.WaitForPendingLoadsAsync();
+            if (_sessionListPanel == null) return;
             
-            int presentCount = _viewModel.AttendanceList.Count(a => a.IsPresent);
-            int absentCount = _viewModel.AttendanceList.Count(a => !a.IsPresent);
-            
-            int groupCount = _viewModel.Groups.Count;
-            int pickCount = 0;
+            _sessionListPanel.Children.Clear();
 
-            _sessionListPanel.Children.Add(BuildSessionCard(session, presentCount, absentCount, groupCount, pickCount));
+            var allSessions = new List<Session>(_viewModel.Sessions);
+            
+            foreach (var draft in _localDraftSessions)
+            {
+                if (!allSessions.Any(s => s.Date == draft.Date))
+                {
+                    allSessions.Add(draft);
+                }
+            }
+
+            allSessions = allSessions.OrderByDescending(s => s.Date).ToList();
+            
+            if (_historyStatsText != null)
+                _historyStatsText.Text = $"{allSessions.Count} sessions";
+
+            foreach (var session in allSessions)
+            {
+                int presentCount = 0;
+                int absentCount = 0;
+                int groupCount = 0;
+                int pickCount = 0;
+
+                if (session.Date == _viewModel.SelectedDate)
+                {
+                    presentCount = _viewModel.AttendanceList.Count(a => a.IsPresent);
+                    absentCount = _viewModel.AttendanceList.Count(a => !a.IsPresent);
+                    groupCount = _viewModel.Groups.Count;
+                    pickCount = _viewModel.ActivityLogs?
+                        .Count(log => log.Date == session.Date && log.ActivityType == "Recitation") ?? 0;
+                }
+
+                _sessionListPanel.Children.Add(BuildSessionCard(session, presentCount, absentCount, groupCount, pickCount));
+            }
         }
-        
-        _viewModel.SelectedDate = DateTime.Today.ToString("yyyy-MM-dd");
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Refresh Error: {ex.Message}");
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
     }
 }

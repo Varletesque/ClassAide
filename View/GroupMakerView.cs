@@ -18,7 +18,7 @@ using ClassAideApp.ViewModel;
 public class GroupMakerView : UserControl
 {
     private readonly CourseViewModel _viewModel;
-    private UniformGrid _groupsPanel = null!;
+    private WrapPanel _groupsPanel = null!;
 
     public GroupMakerView(CourseViewModel viewModel)
     {
@@ -107,10 +107,9 @@ public class GroupMakerView : UserControl
         Grid.SetRow(topBar, 0);
         rootGrid.Children.Add(topBar);
 
-        _groupsPanel = new UniformGrid
+        _groupsPanel = new WrapPanel
         {
-            Columns = 3,
-            Margin = new Thickness(0, 0, 0, 16)
+            Orientation = Orientation.Horizontal
         };
         
         var scrollViewer = new ScrollViewer
@@ -215,7 +214,7 @@ public class GroupMakerView : UserControl
         }
     }
 
-        private Control BuildGroupCard(StudentGroup group)
+    private Control BuildGroupCard(StudentGroup group)
     {
         var groupBorder = new Border
         {
@@ -223,7 +222,10 @@ public class GroupMakerView : UserControl
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16),
             Margin = new Thickness(8),
-
+            
+            MinWidth = 250,
+            MaxWidth = 350,
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top 
         };
 
