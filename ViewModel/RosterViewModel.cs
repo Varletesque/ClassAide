@@ -4,7 +4,6 @@ using ClassAideApp.Model;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>The enrolled students of the open course and the add-student form.</summary>
 public sealed class RosterViewModel : CourseScopedViewModel
 {
     private readonly IStudentRepository _repository;
@@ -54,7 +53,6 @@ public sealed class RosterViewModel : CourseScopedViewModel
 
     protected override void OnSelectedCourseChanged() => Track(LoadAsync());
 
-    /// <summary>Loads the enrolled student roster for the open course.</summary>
     public async Task LoadAsync()
     {
         var loadId = ++_loadId;
@@ -76,11 +74,6 @@ public sealed class RosterViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>
-    /// Adds or links the student typed into the form to the open course.
-    /// Returns the student now shown in the roster, or null if nothing was added or the user switched courses meanwhile.
-    /// The caller uses the return value to update anything else that depends on the roster.
-    /// </summary>
     public async Task<Student?> AddAsync()
     {
         if (SelectedCourse is not { } course)
@@ -130,10 +123,6 @@ public sealed class RosterViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>
-    /// Removes a student from the open course. Returns true only when the student was deleted
-    /// and the course is still open, meaning the caller should clean up anything that referenced them.
-    /// </summary>
     public async Task<bool> RemoveAsync(Student student)
     {
         ArgumentNullException.ThrowIfNull(student);
@@ -158,7 +147,6 @@ public sealed class RosterViewModel : CourseScopedViewModel
             Report("Removed student from course");
             if (!IsSelected(courseId)) return false;
 
-            // remove by id: the instance the UI passed in is not guaranteed to be the one in the list
             var shown = Students.FirstOrDefault(s => s.ID == studentId);
             if (shown is not null)
                 Students.Remove(shown);

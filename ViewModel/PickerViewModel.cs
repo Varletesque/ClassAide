@@ -4,11 +4,7 @@ using System.ComponentModel;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>
-/// Picks present students at random for recitation, never repeating one until reset.
-/// The pool belongs to one course on one date, so it is cleared when either changes.
-/// </summary>
-public sealed class RecitationViewModel : CourseScopedViewModel
+public sealed class PickerViewModel : CourseScopedViewModel
 {
     private readonly IRandomPicker _picker;
     private readonly IAttendanceSource _attendance;
@@ -17,7 +13,7 @@ public sealed class RecitationViewModel : CourseScopedViewModel
 
     private Student? _pickedStudent;
 
-    public RecitationViewModel(
+    public PickerViewModel(
         IRandomPicker picker,
         IAttendanceSource attendance,
         ActivityLogViewModel log,
@@ -42,7 +38,6 @@ public sealed class RecitationViewModel : CourseScopedViewModel
 
     protected override void OnSelectedCourseChanged() => ClearPool();
 
-    /// <summary>Picks an unpicked present student at random and logs the recitation call.</summary>
     public void Pick()
     {
         var present = _attendance.GetPresentStudents();
@@ -69,14 +64,12 @@ public sealed class RecitationViewModel : CourseScopedViewModel
         Report(summary);
     }
 
-    /// <summary>Clears the pool so present students can be picked again.</summary>
     public void Reset()
     {
         ClearPool();
         Report("Reset picker");
     }
 
-    /// <summary>Drops a student from the pool, e.g. after they were removed from the course.</summary>
     public void Forget(int studentId)
     {
         _pickedStudentIds.Remove(studentId);

@@ -4,10 +4,6 @@ using ClassAideApp.Model;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>
-/// Date-stamped activity history of the open course. The repository is optional; without one,
-/// the log stays empty and <see cref="RecordAsync"/> does nothing, so no other class needs a null check.
-/// </summary>
 public sealed class ActivityLogViewModel : CourseScopedViewModel
 {
     private readonly IActivityLogRepository? _repository;
@@ -22,7 +18,6 @@ public sealed class ActivityLogViewModel : CourseScopedViewModel
 
     protected override void OnSelectedCourseChanged() => Track(LoadAsync());
 
-    /// <summary>Loads the activity logs for the open course.</summary>
     public async Task LoadAsync()
     {
         var loadId = ++_loadId;
@@ -44,7 +39,6 @@ public sealed class ActivityLogViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Clears all stored activity logs for the open course.</summary>
     public async Task ClearAsync()
     {
         if (SelectedCourse is not { } course)
@@ -75,7 +69,6 @@ public sealed class ActivityLogViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Appends one entry. Failures are logged to stderr only, so they never overwrite the status line.</summary>
     public async Task RecordAsync(int courseId, string date, string activityType, string summary)
     {
         if (_repository is not { } repository) return;

@@ -4,7 +4,6 @@ using ClassAideApp.Model;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>The course catalog: load, add, and delete courses.</summary>
 public sealed class CoursesViewModel : CourseScopedViewModel
 {
     private readonly ICourseRepository _repository;
@@ -32,7 +31,6 @@ public sealed class CoursesViewModel : CourseScopedViewModel
         set => SetField(ref _newCourseName, value);
     }
 
-    /// <summary>Loads all saved courses from storage into <see cref="Courses"/>.</summary>
     public async Task LoadAsync()
     {
         try
@@ -46,7 +44,6 @@ public sealed class CoursesViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Validates and persists a new course from <see cref="NewCourseCode"/> and <see cref="NewCourseName"/>.</summary>
     public async Task AddAsync()
     {
         if (string.IsNullOrWhiteSpace(NewCourseCode) || string.IsNullOrWhiteSpace(NewCourseName))
@@ -71,7 +68,6 @@ public sealed class CoursesViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Deletes a course and closes it if it was the open one.</summary>
     public async Task DeleteAsync(Course course)
     {
         ArgumentNullException.ThrowIfNull(course);

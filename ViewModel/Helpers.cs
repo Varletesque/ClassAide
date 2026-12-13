@@ -4,7 +4,6 @@ using ClassAideApp.Model;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>One place for the yyyy-MM-dd format, always formatted and parsed with the invariant culture.</summary>
 internal static class IsoDate
 {
     private const string Format = "yyyy-MM-dd";

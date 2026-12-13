@@ -5,12 +5,6 @@ using ClassAideApp.Service;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>
-/// The single entry point the view binds to. It keeps no state of its own: it builds the focused
-/// view models, relays their property changes, forwards calls to them, and coordinates the few
-/// workflows that touch more than one part (adding or removing a student).
-/// The focused view models are also exposed, so the view can move to them one binding at a time.
-/// </summary>
 public class ClassViewModel : ViewModelBase
 {
     private readonly SharedContext _shared;
@@ -19,10 +13,9 @@ public class ClassViewModel : ViewModelBase
     public RosterViewModel Roster { get; }
     public AttendanceViewModel Attendance { get; }
     public GroupingViewModel Grouping { get; }
-    public RecitationViewModel Recitation { get; }
+    public PickerViewModel Picker { get; }
     public ActivityLogViewModel History { get; }
 
-    // activityLogRepository defaults to null so existing unit tests stay compatible without changes
     public ClassViewModel(
         ICourseRepository courseRepository,
         IStudentRepository studentRepository,
@@ -39,22 +32,21 @@ public class ClassViewModel : ViewModelBase
         _shared = SharedContext.Create();
         var picker = pickerService ?? new RandomPickerService();
 
-        // build order matters: history first, then attendance, which grouping and recitation read from
         History = new ActivityLogViewModel(activityLogRepository, _shared);
         CourseList = new CoursesViewModel(courseRepository, _shared);
         Roster = new RosterViewModel(studentRepository, _shared);
         Attendance = new AttendanceViewModel(attendanceRepository, studentRepository, History, _shared);
         Grouping = new GroupingViewModel(groupRepository, picker, Attendance, History, _shared);
-        Recitation = new RecitationViewModel(picker, Attendance, History, _shared);
+        Picker = new PickerViewModel(picker, Attendance, History, _shared);
 
         foreach (var part in new ViewModelBase[]
-                 { _shared.Selection, _shared.Status, CourseList, Roster, Attendance, Grouping, Recitation })
+                 { _shared.Selection, _shared.Status, CourseList, Roster, Attendance, Grouping, Picker })
         {
             Relay(part);
         }
     }
 
-    // ---- courses ----
+    // courses vm
 
     public ObservableCollection<Course> Courses => CourseList.Courses;
 
@@ -88,7 +80,7 @@ public class ClassViewModel : ViewModelBase
 
     public Task DeleteCourseAsync(Course course) => CourseList.DeleteAsync(course);
 
-    // ---- roster ----
+    // roster vm
 
     public ObservableCollection<Student> Students => Roster.Students;
 
@@ -118,7 +110,6 @@ public class ClassViewModel : ViewModelBase
 
     public Task LoadStudentsAsync() => Roster.LoadAsync();
 
-    /// <summary>Adds or links a student to the open course and puts them in the attendance draft.</summary>
     public async Task AddStudentAsync()
     {
         var added = await Roster.AddAsync();
@@ -126,7 +117,6 @@ public class ClassViewModel : ViewModelBase
             Attendance.AddToDraft(added);
     }
 
-    /// <summary>Removes a student from the open course and cleans up the draft, recitation pool, and groups.</summary>
     public async Task RemoveStudentAsync(Student student)
     {
         ArgumentNullException.ThrowIfNull(student);
@@ -139,12 +129,12 @@ public class ClassViewModel : ViewModelBase
 
         if (!await Roster.RemoveAsync(student)) return;
 
-        Recitation.Forget(student.ID);
+        Picker.Forget(student.ID);
         Attendance.RemoveFromDraft(student.ID);
         await Grouping.LoadAsync();
     }
 
-    // ---- attendance ----
+    // attendance vm
 
     public ObservableCollection<Session> Sessions => Attendance.Sessions;
     public ReadOnlyObservableCollection<AttendanceItemViewModel> AttendanceList => Attendance.AttendanceList;
@@ -179,7 +169,6 @@ public class ClassViewModel : ViewModelBase
 
     public void MarkAllAbsent() => Attendance.MarkAllAbsent();
 
-    /// <summary>Kept so the view needn't change; prefer <see cref="MarkAllPresent"/> and <see cref="MarkAllAbsent"/>.</summary>
     public void SetAllAttendance(bool isPresent)
     {
         if (isPresent) MarkAllPresent();
@@ -188,7 +177,7 @@ public class ClassViewModel : ViewModelBase
 
     public void ResetAttendance() => Attendance.Reset();
 
-    // ---- groups ----
+    // groups vm
 
     public ObservableCollection<StudentGroup> Groups => Grouping.Groups;
 
@@ -206,15 +195,15 @@ public class ClassViewModel : ViewModelBase
 
     public Task DeleteGroupsAsync() => Grouping.DeleteAsync();
 
-    // ---- recitation ----
+    // random picker vm
 
-    public Student? PickedStudent => Recitation.PickedStudent;
+    public Student? PickedStudent => Picker.PickedStudent;
 
-    public void PickRandomStudent() => Recitation.Pick();
+    public void PickRandomStudent() => Picker.Pick();
 
-    public void ResetPickedStudents() => Recitation.Reset();
+    public void ResetPickedStudents() => Picker.Reset();
 
-    // ---- activity log ----
+    // activity log vm
 
     public ObservableCollection<ActivityLog> ActivityLogs => History.ActivityLogs;
 
@@ -222,13 +211,10 @@ public class ClassViewModel : ViewModelBase
 
     public Task ClearActivityLogsAsync() => History.ClearAsync();
 
-    // ---- background work ----
+    // background loading
 
-    /// <summary>Awaits all currently tracked background load and log tasks.</summary>
     public Task WaitForPendingLoadsAsync() => _shared.Work.WaitAllAsync();
 
-    // Every forwarded property keeps the same name on the part and on this facade,
-    // so re-raising the part's notification is enough for the view's bindings to update.
     private void Relay(ViewModelBase part)
         => part.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
 }

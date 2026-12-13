@@ -6,19 +6,13 @@ using ClassAideApp.Service;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>
-/// The narrow slice of attendance that grouping and recitation depend on.
-/// They need who is present and which date to log under, and nothing else.
-/// </summary>
 public interface IAttendanceSource : INotifyPropertyChanged
 {
-    /// <summary>The selected date if it is a valid yyyy-MM-dd, otherwise today. Raises PropertyChanged when the date changes.</summary>
     string ActivityDate { get; }
 
     List<Student> GetPresentStudents();
 }
 
-/// <summary>Attendance for the open course: saved sessions, the selected date, and the editable draft.</summary>
 public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSource
 {
     private readonly IAttendanceRepository _attendanceRepository;
@@ -108,7 +102,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
 
     public List<Student> GetPresentStudents() => _draft.GetPresentStudents();
 
-    /// <summary>Loads all saved attendance session dates for the open course.</summary>
     public async Task LoadSessionsAsync()
     {
         var loadId = ++_sessionsLoadId;
@@ -130,10 +123,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
         }
     }
 
-    /// <summary>
-    /// Loads the saved attendance for the selected date, or builds an unsaved draft from the roster.
-    /// An incomplete date (the user is still typing) just empties the draft instead of hitting storage.
-    /// </summary>
     public async Task LoadAsync()
     {
         var loadId = ++_attendanceLoadId;
@@ -159,7 +148,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
         }
     }
 
-    /// <summary>Persists the draft for the selected date, marks it as the saved baseline, and logs the session.</summary>
     public async Task SaveAsync()
     {
         if (SelectedCourse is not { } course)
@@ -195,7 +183,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
             if (IsSelected(courseId))
                 await LoadSessionsAsync();
 
-            // check again after the last await: the user may have switched course while sessions reloaded
             if (!IsSelected(courseId))
             {
                 Report($"Saved attendance for {course.ToLabel()} on {date}");
@@ -216,7 +203,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
         }
     }
 
-    /// <summary>Deletes the currently loaded saved session from storage.</summary>
     public async Task DeleteSessionAsync()
     {
         if (SelectedCourse is not { } course || SelectedSession is not { } session)
@@ -249,7 +235,6 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
         }
     }
 
-    /// <summary>Exports the current attendance list to a CSV file at <paramref name="filePath"/>.</summary>
     public async Task<bool> ExportCsvAsync(string filePath)
     {
         if (SelectedCourse is not { } course)
@@ -289,21 +274,18 @@ public sealed class AttendanceViewModel : CourseScopedViewModel, IAttendanceSour
 
     public void MarkAllAbsent() => _draft.SetAll(false);
 
-    /// <summary>Resets every student in the draft to absent.</summary>
     public void Reset()
     {
         _draft.Reset();
         Report("Reset attendance");
     }
 
-    /// <summary>Adds a newly enrolled student to the draft as absent. Saved sessions are historical snapshots and never change.</summary>
     public void AddToDraft(Student student)
     {
         if (HasSavedSession) return;
         _draft.Add(new AttendanceItemViewModel(student, isPresent: false));
     }
 
-    /// <summary>Removes a student from the draft. Saved sessions are historical snapshots and never change.</summary>
     public void RemoveFromDraft(int studentId)
     {
         if (HasSavedSession) return;

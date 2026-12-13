@@ -5,7 +5,6 @@ using ClassAideApp.Service;
 
 namespace ClassAideApp.ViewModel;
 
-/// <summary>Random groups of present students: generate a draft, then save or delete it.</summary>
 public sealed class GroupingViewModel : CourseScopedViewModel
 {
     private readonly IGroupRepository _repository;
@@ -44,7 +43,6 @@ public sealed class GroupingViewModel : CourseScopedViewModel
 
     protected override void OnSelectedCourseChanged() => Track(LoadAsync());
 
-    /// <summary>Loads persisted student groups for the open course.</summary>
     public async Task LoadAsync()
     {
         var loadId = ++_loadId;
@@ -66,7 +64,6 @@ public sealed class GroupingViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Divides the currently present students into randomized groups of <see cref="GroupSize"/>.</summary>
     public void Generate()
     {
         var present = _attendance.GetPresentStudents();
@@ -82,12 +79,10 @@ public sealed class GroupingViewModel : CourseScopedViewModel
             return;
         }
 
-        // logging happens in SaveAsync so reshuffling drafts does not clutter activity history
         Groups.ReplaceAll(_picker.GetRandomGroup(present, GroupSize, startIndex: 1));
         Report($"Created {Groups.Count} group(s)");
     }
 
-    /// <summary>Persists the current groups for the open course and logs the event.</summary>
     public async Task SaveAsync()
     {
         if (SelectedCourse is not { } course)
@@ -104,7 +99,6 @@ public sealed class GroupingViewModel : CourseScopedViewModel
 
         try
         {
-            // capture everything the log entry needs before awaiting; the date box may change meanwhile
             var courseId = course.ID;
             var date = _attendance.ActivityDate;
             var snapshot = Groups.ToList();
@@ -128,7 +122,6 @@ public sealed class GroupingViewModel : CourseScopedViewModel
         }
     }
 
-    /// <summary>Deletes all saved groups for the open course.</summary>
     public async Task DeleteAsync()
     {
         if (SelectedCourse is not { } course)
