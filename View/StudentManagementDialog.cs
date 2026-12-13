@@ -14,9 +14,9 @@ public class StudentManagementDialog : Window
 {
     private readonly TaskCompletionSource<bool> _tcs = new();
     private readonly Course _course;
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
 
-    public StudentManagementDialog(Course course, CourseViewModel viewModel)
+    public StudentManagementDialog(Course course, ClassViewModel viewModel)
     {
         _course = course;
         _viewModel = viewModel;
@@ -236,7 +236,7 @@ public class StudentManagementDialog : Window
             Foreground = Brushes.White,
             CornerRadius = new CornerRadius(4),
             VerticalAlignment = VerticalAlignment.Center,
-            [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
+            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
         };
         removeBtn.Click += async (_, _) => await _viewModel.RemoveStudentAsync(student);
 
