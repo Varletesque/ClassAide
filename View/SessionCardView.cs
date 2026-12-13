@@ -240,7 +240,7 @@ public class SessionCardView : UserControl
         return tabsStack;
     }
 
-    private Control BuildAttendanceActionBar()
+        private Control BuildAttendanceActionBar()
     {
         var actionGrid = new Grid
         {
@@ -327,17 +327,14 @@ public class SessionCardView : UserControl
         }
     }
 
-       private void RefreshStudentList()
+            private void RefreshStudentList()
     {
         if (_studentCardsList == null) return;
 
-        // Setting ItemsSource to null forces Avalonia to drop the old items entirely
         _studentCardsList.ItemsSource = null;
         
-        // Set it back to the newly populated list
         _studentCardsList.ItemsSource = _viewModel.AttendanceList;
-        
-        // Update the "No students in this class yet" text
+
         if (_emptyRosterText != null)
         {
             _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
@@ -478,17 +475,17 @@ public class SessionCardView : UserControl
         {
             e.Handled = true;
             
-            // 1. Remove the student from the course in the database
+            // Remove the student from the course in the database
             await _viewModel.RemoveStudentAsync(item.Student);
             
-            // 2. Wait for the ViewModel's background tasks to finish
+            // Wait for the ViewModel's background tasks to finish
             await _viewModel.WaitForPendingLoadsAsync();
             
-            // 3. Tell the ViewModel to rebuild the AttendanceList for this specific date
+            // Tell the ViewModel to rebuild the AttendanceList for this specific date
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
             
-            // 4. Force the UI to rebuild
+            // Force the UI to rebuild
             RefreshStudentList();
         };
 
@@ -560,6 +557,7 @@ public class SessionCardView : UserControl
 
         UpdateVisuals();
 
+        // Update the visuals AND the counter in the action bar immediately
         pBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = true; UpdateVisuals(); RefreshStudentList(); };
         aBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = false; UpdateVisuals(); RefreshStudentList(); };
 
