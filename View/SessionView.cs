@@ -45,7 +45,9 @@ public class SessionView : UserControl
         _activeCourseView = BuildMainLayout();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.AttendanceList.CollectionChanged += OnAttendanceListChanged;
+
+        // ReadOnlyObservableCollection exposes CollectionChanged via INotifyCollectionChanged
+        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnAttendanceListChanged;
 
         UpdateActiveView();
     }
@@ -194,7 +196,7 @@ public class SessionView : UserControl
 
         _randomToolsTabButton = new Button
         {
-            Content = "Random Tools",
+            Content = "Tools",
             Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,

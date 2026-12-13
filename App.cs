@@ -30,11 +30,13 @@ class App : Application
                 new StudentRepository(connString),
                 new GroupRepository(connString),
                 new AttendanceRepository(connString),
+                new ActivityLogRepository(connString),
                 new RandomPickerService()
             );
 
             desktop.MainWindow = new MainWindow(vm);
 
+            // database tables must exist before CourseListView queries courses
             _ = InitializeDatabaseAsync(connString, schemaPath, vm);
         }
 
