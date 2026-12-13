@@ -126,7 +126,6 @@ public class SessionCardView : UserControl
 
         topBarStack.Children.Add(BuildTopBarHeaderRow());
         topBarStack.Children.Add(BuildTabsRow());
-        topBarStack.Children.Add(BuildAttendanceActionBar());
 
         topBarContainer.Child = topBarStack;
         return topBarContainer;
@@ -240,12 +239,12 @@ public class SessionCardView : UserControl
         return tabsStack;
     }
 
-        private Control BuildAttendanceActionBar()
+    private Control BuildAttendanceActionBar()
     {
         var actionGrid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto"),
-            Margin = new Thickness(0, 8, 0, 0)
+            Margin = new Thickness(0, 0, 0, 16)
         };
 
         var leftButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -299,7 +298,7 @@ public class SessionCardView : UserControl
         };
     }
 
-        private async System.Threading.Tasks.Task OpenAddStudentDialogAsync()
+    private async System.Threading.Tasks.Task OpenAddStudentDialogAsync()
     {
         Course? selectedCourse = _viewModel.SelectedCourse;
         if (selectedCourse is null) return;
@@ -307,7 +306,6 @@ public class SessionCardView : UserControl
         var parentWindow = TopLevel.GetTopLevel(this) as Window;
         if (parentWindow is null) return;
 
-        // 1. Open the dialog. It saves to the DB when you click Add.
         var dialog = new StudentManagementDialog(selectedCourse, _viewModel);
         bool saved = await dialog.ShowDialogAsync(parentWindow);
 
@@ -315,26 +313,21 @@ public class SessionCardView : UserControl
         {
             _viewModel.StatusMessage = $"Students updated for {selectedCourse.Code}";
             
-            // 2. Wait for the dialog's DB saves to finish
             await _viewModel.WaitForPendingLoadsAsync();
-            
-            // 3. Tell the ViewModel to rebuild the AttendanceList for this specific date
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
             
-            // 4. Force the UI to rebuild
             RefreshStudentList();
         }
     }
 
-            private void RefreshStudentList()
+    private void RefreshStudentList()
     {
         if (_studentCardsList == null) return;
 
         _studentCardsList.ItemsSource = null;
-        
         _studentCardsList.ItemsSource = _viewModel.AttendanceList;
-
+        
         if (_emptyRosterText != null)
         {
             _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
@@ -345,9 +338,13 @@ public class SessionCardView : UserControl
     {
         var bodyContainer = new Grid
         {
-            RowDefinitions = new RowDefinitions("*, Auto"),
+            RowDefinitions = new RowDefinitions("Auto, *, Auto"),
             Margin = new Thickness(24, 16)
         };
+
+        Control actionBar = BuildAttendanceActionBar();
+        Grid.SetRow(actionBar, 0);
+        bodyContainer.Children.Add(actionBar);
 
         _emptyRosterText = new TextBlock
         {
@@ -382,7 +379,7 @@ public class SessionCardView : UserControl
             return BuildStudentCard(item);
         });
 
-        Grid.SetRow(_studentCardsList, 0);
+        Grid.SetRow(_studentCardsList, 1);
         bodyContainer.Children.Add(_studentCardsList);
 
         var footerGrid = new Grid
@@ -419,7 +416,7 @@ public class SessionCardView : UserControl
         Grid.SetColumn(saveBtn, 1);
         footerGrid.Children.Add(saveBtn);
 
-        Grid.SetRow(footerGrid, 1);
+        Grid.SetRow(footerGrid, 2);
         bodyContainer.Children.Add(footerGrid);
 
         return bodyContainer;
@@ -471,21 +468,16 @@ public class SessionCardView : UserControl
             [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
         };
 
-                removeStudentButton.Click += async (_, e) =>
+        removeStudentButton.Click += async (_, e) =>
         {
             e.Handled = true;
             
-            // Remove the student from the course in the database
             await _viewModel.RemoveStudentAsync(item.Student);
             
-            // Wait for the ViewModel's background tasks to finish
             await _viewModel.WaitForPendingLoadsAsync();
-            
-            // Tell the ViewModel to rebuild the AttendanceList for this specific date
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
             
-            // Force the UI to rebuild
             RefreshStudentList();
         };
 
@@ -557,7 +549,6 @@ public class SessionCardView : UserControl
 
         UpdateVisuals();
 
-        // Update the visuals AND the counter in the action bar immediately
         pBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = true; UpdateVisuals(); RefreshStudentList(); };
         aBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = false; UpdateVisuals(); RefreshStudentList(); };
 
@@ -569,144 +560,7 @@ public class SessionCardView : UserControl
 
     private Control BuildRandomToolsBody()
     {
-        var scrollViewer = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
-
-        var toolsStack = new StackPanel
-        {
-            Margin = new Thickness(24, 16),
-            Spacing = 16
-        };
-
-        toolsStack.Children.Add(BuildRandomPickerCard());
-        toolsStack.Children.Add(BuildGroupGeneratorCard());
-
-        scrollViewer.Content = toolsStack;
-        return scrollViewer;
-    }
-
-    private Control BuildRandomPickerCard()
-    {
-        var card = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16)
-        };
-
-        var stack = new StackPanel { Spacing = 10 };
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = "Random Student Picker (Present Students)",
-            FontSize = 16,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        var pickedLabel = new TextBlock
-        {
-            FontSize = 18,
-            FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.Parse("#81C784")),
-            [!TextBlock.TextProperty] = new Binding(nameof(CourseViewModel.PickedStudent))
-            {
-                TargetNullValue = "No student picked yet"
-            }
-        };
-        stack.Children.Add(pickedLabel);
-
-        var buttonRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8
-        };
-
-        var pickBtn = CreateToolbarButton("Pick Random Student", "#2E7D32");
-        pickBtn.Click += (_, _) => _viewModel.PickRandomStudent();
-
-        var resetPickerBtn = CreateToolbarButton("Reset Picker", "#3A3A3D");
-        resetPickerBtn.Click += (_, _) => _viewModel.ResetPickedStudents();
-
-        buttonRow.Children.Add(pickBtn);
-        buttonRow.Children.Add(resetPickerBtn);
-        stack.Children.Add(buttonRow);
-
-        card.Child = stack;
-        return card;
-    }
-
-    private Control BuildGroupGeneratorCard()
-    {
-        var card = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16)
-        };
-
-        var stack = new StackPanel { Spacing = 12 };
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = "Group Generator (Present Students)",
-            FontSize = 16,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        var controlsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-
-        var sizeLabel = new TextBlock
-        {
-            Text = "Group Size:",
-            Foreground = Brushes.White,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 4)
-        };
-
-        var sizeInput = new NumericUpDown
-        {
-            Minimum = 1,
-            Increment = 1,
-            Width = 110,
-            Margin = new Thickness(0, 0, 12, 4),
-            [!NumericUpDown.ValueProperty] = new Binding(nameof(CourseViewModel.GroupSize))
-            {
-                Mode = BindingMode.TwoWay
-            }
-        };
-        var generateBtn = CreateToolbarButton("Generate", "#2E7D32");
-        generateBtn.Click += (_, _) => _viewModel.GenerateGroups();
-
-        var saveGroupsBtn = CreateToolbarButton("Save Groups", "#3A3A3D");
-        saveGroupsBtn.Click += async (_, _) => await _viewModel.SaveGroupsAsync();
-
-        var deleteGroupsBtn = CreateToolbarButton("Delete Saved", "#C62828");
-        deleteGroupsBtn.Click += async (_, _) => await _viewModel.DeleteGroupsAsync();
-
-        controlsRow.Children.Add(sizeLabel);
-        controlsRow.Children.Add(sizeInput);
-        controlsRow.Children.Add(generateBtn);
-        controlsRow.Children.Add(saveGroupsBtn);
-        controlsRow.Children.Add(deleteGroupsBtn);
-        stack.Children.Add(controlsRow);
-
-        var groupsItems = new ItemsControl
-        {
-            ItemsSource = _viewModel.Groups,
-            ItemTemplate = new FuncDataTemplate<StudentGroup>((group, _) =>
-            {
-                if (group is null) return new Border { Height = 0 };
-                return BuildGroupCard(group);
-            })
-        };
-        stack.Children.Add(groupsItems);
-
-        card.Child = stack;
-        return card;
+        return new GroupMakerView(_viewModel);
     }
 
     private static Control BuildGroupCard(StudentGroup group)

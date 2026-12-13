@@ -47,9 +47,7 @@ public class SessionView : UserControl
         _sessionHistoryView = BuildSessionHistoryView();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-
-        // ReadOnlyObservableCollection exposes CollectionChanged via INotifyCollectionChanged
-        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnAttendanceListChanged;
+        _viewModel.Sessions.CollectionChanged += OnSessionsCollectionChanged; 
 
         UpdateActiveView();
 
@@ -290,7 +288,6 @@ public class SessionView : UserControl
 
         var statsText = new TextBlock 
         { 
-            // Removed "Late" from the string
             Text = $"{presentCount} Present | {absentCount} Absent", 
             Foreground = Brushes.LightGray,
             FontSize = 13
