@@ -1,5 +1,5 @@
-using System.ComponentModel;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using ClassAideApp.Data;
@@ -14,6 +14,7 @@ public class CourseViewModel : INotifyPropertyChanged
     private readonly IStudentRepository _studentRepository;
     private readonly IGroupRepository _groupRepository;
     private readonly IAttendanceRepository _attendanceRepository;
+    private readonly IActivityLogRepository? _activityLogRepository;
     private readonly IRandomPicker _pickerService;
     private readonly AttendanceDraft _attendance = new();
 
@@ -21,7 +22,8 @@ public class CourseViewModel : INotifyPropertyChanged
     public ObservableCollection<Student> Students { get; } = new();
     public ObservableCollection<StudentGroup> Groups { get; } = new();
     public ObservableCollection<Session> Sessions { get; } = new();
-    public ObservableCollection<AttendanceItemViewModel> AttendanceList => _attendance.Items;
+    public ObservableCollection<ActivityLog> ActivityLogs { get; } = new();
+    public ReadOnlyObservableCollection<AttendanceItemViewModel> AttendanceList => _attendance.Items;
 
     private Course? _selectedCourse;
     private string _newCourseCode = string.Empty;
@@ -35,7 +37,7 @@ public class CourseViewModel : INotifyPropertyChanged
     private string _newMiddleName = string.Empty;
     private string _newLastName = string.Empty;
 
-    private int _groupSize = 2; // default value
+    private int _groupSize = 2;
 
     private string _selectedDate = DateTime.Today.ToString("yyyy-MM-dd");
     private Session? _selectedSession;
@@ -46,8 +48,8 @@ public class CourseViewModel : INotifyPropertyChanged
     private int _groupsLoadId;
     private int _sessionsLoadId;
     private int _attendanceLoadId;
+    private int _activityLogsLoadId;
 
-    // getters and setters for each field
     public string NewCourseCode
     {
         get => _newCourseCode;
@@ -104,18 +106,8 @@ public class CourseViewModel : INotifyPropertyChanged
             TrackLoad(LoadGroupsAsync());
             TrackLoad(LoadSessionsAsync());
             TrackLoad(LoadAttendanceAsync());
+            TrackLoad(LoadActivityLogsAsync());
         }
-    }
-
-    // helper method
-    private void ResetActivityState()
-    {
-        _pickedStudentIds.Clear();
-        PickedStudent = null;
-        Groups.Clear();
-        Sessions.Clear();
-        _attendance.Clear();
-        SelectedSession = null;
     }
 
     public Student? PickedStudent
@@ -164,28 +156,39 @@ public class CourseViewModel : INotifyPropertyChanged
     public bool HasSavedSession => _selectedSession is not null;
     public bool CanRemoveStudents => !HasSavedSession;
     public bool HasUnsavedChanges => _attendance.HasUnsavedChanges;
+    public int PresentCount => _attendance.PresentCount;
+    public int AbsentCount => _attendance.AbsentCount;
+    public int TotalCount => _attendance.TotalCount;
+    public string AttendanceSummary => _attendance.AttendanceSummary;
+
+    public string SuggestedAttendanceCsvFileName => SelectedCourse is { } course
+        ? CsvAttendanceExporter.BuildDefaultFileName(course, EffectiveActivityDate())
+        : "Attendance.csv";
 
     public CourseViewModel(
         ICourseRepository courseRepository,
         IStudentRepository studentRepository,
         IGroupRepository groupRepository,
         IAttendanceRepository attendanceRepository,
+        IActivityLogRepository? activityLogRepository = null,
         IRandomPicker? pickerService = null)
     {
+        ArgumentNullException.ThrowIfNull(courseRepository);
+        ArgumentNullException.ThrowIfNull(studentRepository);
+        ArgumentNullException.ThrowIfNull(groupRepository);
+        ArgumentNullException.ThrowIfNull(attendanceRepository);
+
         _courseRepository = courseRepository;
         _studentRepository = studentRepository;
         _groupRepository = groupRepository;
         _attendanceRepository = attendanceRepository;
+        _activityLogRepository = activityLogRepository;
         _pickerService = pickerService ?? new RandomPickerService();
 
-        _attendance.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(AttendanceDraft.HasUnsavedChanges))
-                OnPropertyChanged(nameof(HasUnsavedChanges));
-        };
+        _attendance.PropertyChanged += OnAttendanceDraftPropertyChanged;
     }
 
-    // database query and nonquery methods
+    /// <summary>Loads all saved courses from storage into the Courses collection.</summary>
     public async Task LoadCoursesAsync()
     {
         try
@@ -199,6 +202,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Validates and persists a new course using NewCourseCode and NewCourseName.</summary>
     public async Task AddCourseAsync()
     {
         if (string.IsNullOrWhiteSpace(NewCourseCode) || string.IsNullOrWhiteSpace(NewCourseName))
@@ -209,7 +213,8 @@ public class CourseViewModel : INotifyPropertyChanged
 
         try
         {
-            var saved = await Task.Run(() => _courseRepository.AddCourse(new Course(NewCourseCode.Trim(), NewCourseName.Trim())));
+            var newCourse = new Course(NewCourseCode.Trim(), NewCourseName.Trim());
+            var saved = await Task.Run(() => _courseRepository.AddCourse(newCourse));
             Courses.Add(saved);
 
             NewCourseCode = string.Empty;
@@ -222,21 +227,25 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Deletes a course and clears SelectedCourse if it was active.</summary>
     public async Task DeleteCourseAsync(Course course)
     {
+        ArgumentNullException.ThrowIfNull(course);
+
         try
         {
-            if (await Task.Run(() => _courseRepository.DeleteCourse(course.ID)))
-            {
-                if (SelectedCourse?.ID == course.ID)
-                    SelectedCourse = null;
-                Courses.Remove(course);
-                StatusMessage = $"Deleted course {CourseLabel(course)}";
-            }
-            else
+            bool deleted = await Task.Run(() => _courseRepository.DeleteCourse(course.ID));
+            if (!deleted)
             {
                 StatusMessage = "Course not found";
+                return;
             }
+
+            if (SelectedCourse?.ID == course.ID)
+                SelectedCourse = null;
+
+            Courses.Remove(course);
+            StatusMessage = $"Deleted course {CourseLabel(course)}";
         }
         catch (Exception ex)
         {
@@ -244,6 +253,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Loads the enrolled student roster for the currently selected course.</summary>
     public async Task LoadStudentsAsync()
     {
         var loadId = ++_studentsLoadId;
@@ -265,6 +275,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Adds or links a student to the selected course and updates the active draft roster.</summary>
     public async Task AddStudentAsync()
     {
         if (SelectedCourse is not { } course)
@@ -274,8 +285,8 @@ public class CourseViewModel : INotifyPropertyChanged
         }
 
         if (string.IsNullOrWhiteSpace(NewStudentNumber)
-        || string.IsNullOrWhiteSpace(NewFirstName)
-        || string.IsNullOrWhiteSpace(NewLastName))
+            || string.IsNullOrWhiteSpace(NewFirstName)
+            || string.IsNullOrWhiteSpace(NewLastName))
         {
             StatusMessage = "One or more fields are empty";
             return;
@@ -317,8 +328,11 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Removes a student from the selected course and refreshes roster, draft, and group state.</summary>
     public async Task RemoveStudentAsync(Student student)
     {
+        ArgumentNullException.ThrowIfNull(student);
+
         if (SelectedCourse is not { } course)
         {
             StatusMessage = "No course selected";
@@ -328,25 +342,25 @@ public class CourseViewModel : INotifyPropertyChanged
         try
         {
             var id = course.ID;
-            if (await Task.Run(() => _studentRepository.DeleteStudentFromCourse(id, student.ID)))
-            {
-                if (IsSelected(id))
-                {
-                    _pickedStudentIds.Remove(student.ID);
-                    if (PickedStudent?.ID == student.ID)
-                        PickedStudent = null;
-
-                    RemoveFromDraftAttendance(student.ID);
-                    await LoadStudentsAsync();
-                    await LoadGroupsAsync();
-                }
-
-                StatusMessage = "Removed student from course";
-            }
-            else
+            bool removed = await Task.Run(() => _studentRepository.DeleteStudentFromCourse(id, student.ID));
+            if (!removed)
             {
                 StatusMessage = "Couldn't remove student";
+                return;
             }
+
+            if (IsSelected(id))
+            {
+                _pickedStudentIds.Remove(student.ID);
+                if (PickedStudent?.ID == student.ID)
+                    PickedStudent = null;
+
+                RemoveFromDraftAttendance(student.ID);
+                await LoadStudentsAsync();
+                await LoadGroupsAsync();
+            }
+
+            StatusMessage = "Removed student from course";
         }
         catch (Exception ex)
         {
@@ -354,6 +368,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Loads persisted student groups for the currently selected course.</summary>
     public async Task LoadGroupsAsync()
     {
         var loadId = ++_groupsLoadId;
@@ -375,6 +390,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Persists the current generated groups for the selected course and logs the event.</summary>
     public async Task SaveGroupsAsync()
     {
         if (SelectedCourse is not { } course)
@@ -395,6 +411,8 @@ public class CourseViewModel : INotifyPropertyChanged
             var snapshot = Groups.ToList();
             var saved = await Task.Run(() => _groupRepository.SaveGroupsForCourse(id, snapshot));
 
+            TrackLoad(RecordActivityAsync(id, EffectiveActivityDate(), "Groups", $"Saved {saved.Count} group(s)"));
+
             if (!IsSelected(id))
             {
                 StatusMessage = $"Saved groups for {CourseLabel(course)}";
@@ -410,6 +428,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Deletes all saved groups for the selected course.</summary>
     public async Task DeleteGroupsAsync()
     {
         if (SelectedCourse is not { } course)
@@ -434,6 +453,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Loads all saved attendance session dates for the selected course.</summary>
     public async Task LoadSessionsAsync()
     {
         var loadId = ++_sessionsLoadId;
@@ -455,6 +475,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Loads saved attendance for SelectedDate or initializes an unsaved draft from the roster.</summary>
     public async Task LoadAttendanceAsync()
     {
         var loadId = ++_attendanceLoadId;
@@ -481,6 +502,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Persists attendance for SelectedDate, updates the saved baseline, and logs the session.</summary>
     public async Task SaveAttendanceAsync()
     {
         if (SelectedCourse is not { } course)
@@ -490,7 +512,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
 
         var date = SelectedDate.Trim();
-        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        if (!IsValidIsoDate(date))
         {
             StatusMessage = "Invalid date format (use yyyy-MM-dd)";
             return;
@@ -509,6 +531,13 @@ public class CourseViewModel : INotifyPropertyChanged
 
             var savedSession = await Task.Run(() => _attendanceRepository.SaveAttendance(id, date, snapshot));
 
+            int presentCount = snapshot.Count(a => a.IsPresent);
+            TrackLoad(RecordActivityAsync(
+                id,
+                date,
+                "Attendance",
+                $"Recorded attendance: {presentCount}/{snapshot.Count} present"));
+
             if (!IsSelected(id))
             {
                 StatusMessage = $"Saved attendance for {CourseLabel(course)} on {date}";
@@ -522,7 +551,6 @@ public class CourseViewModel : INotifyPropertyChanged
                 _attendance.MarkSaved(snapshot);
             }
 
-            int presentCount = snapshot.Count(a => a.IsPresent);
             StatusMessage = $"Saved attendance for {date} ({presentCount}/{snapshot.Count} present)";
         }
         catch (Exception ex)
@@ -531,6 +559,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Deletes the currently loaded historical attendance session from storage.</summary>
     public async Task DeleteAttendanceSessionAsync()
     {
         if (SelectedCourse is not { } course || SelectedSession is not { } session)
@@ -563,18 +592,104 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Exports the current attendance list to an offline CSV file at filePath.</summary>
+    public async Task<bool> ExportAttendanceCsvAsync(string filePath)
+    {
+        if (SelectedCourse is not { } course)
+        {
+            StatusMessage = "No course selected";
+            return false;
+        }
+
+        string date = SelectedDate.Trim();
+        if (!IsValidIsoDate(date))
+        {
+            StatusMessage = "Invalid date format (use yyyy-MM-dd)";
+            return false;
+        }
+
+        if (AttendanceList.Count == 0)
+        {
+            StatusMessage = "No attendance records to export";
+            return false;
+        }
+
+        try
+        {
+            var snapshot = _attendance.ToModels();
+            await CsvAttendanceExporter.ExportToFileAsync(filePath, course, date, snapshot);
+            StatusMessage = $"Exported attendance to {Path.GetFileName(filePath)}";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex, "Couldn't export attendance CSV");
+            return false;
+        }
+    }
+
+    /// <summary>Loads date-stamped activity logs for the currently selected course.</summary>
+    public async Task LoadActivityLogsAsync()
+    {
+        var loadId = ++_activityLogsLoadId;
+        ActivityLogs.Clear();
+
+        if (SelectedCourse is not { } course || _activityLogRepository is null) return;
+
+        try
+        {
+            var id = course.ID;
+            var logs = await Task.Run(() => _activityLogRepository.GetLogsForCourse(id));
+
+            if (loadId != _activityLogsLoadId) return;
+            ReplaceAll(ActivityLogs, logs);
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex, "Couldn't load activity logs");
+        }
+    }
+
+    /// <summary>Clears all stored activity logs for the currently selected course.</summary>
+    public async Task ClearActivityLogsAsync()
+    {
+        if (SelectedCourse is not { } course || _activityLogRepository is null)
+        {
+            StatusMessage = "No course selected";
+            return;
+        }
+
+        try
+        {
+            var id = course.ID;
+            bool cleared = await Task.Run(() => _activityLogRepository.ClearLogsForCourse(id));
+
+            if (IsSelected(id))
+                ActivityLogs.Clear();
+
+            StatusMessage = cleared ? "Cleared activity log" : "Activity log is already empty";
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex, "Couldn't clear activity log");
+        }
+    }
+
+    /// <summary>Sets every student in the current attendance draft to present or absent.</summary>
     public void SetAllAttendance(bool isPresent) => _attendance.SetAll(isPresent);
 
+    /// <summary>Resets every student in the current attendance draft to absent.</summary>
     public void ResetAttendance()
     {
         _attendance.Reset();
         StatusMessage = "Reset attendance";
     }
 
+    /// <summary>Picks an unpicked present student at random and logs the recitation call.</summary>
     public void PickRandomStudent()
     {
         var present = GetPresentStudents();
-        if (SelectedCourse is null || present.Count == 0)
+        if (SelectedCourse is not { } course || present.Count == 0)
         {
             StatusMessage = "No present students available to pick";
             return;
@@ -589,9 +704,17 @@ public class CourseViewModel : INotifyPropertyChanged
 
         _pickedStudentIds.Add(picked.ID);
         PickedStudent = picked;
-        StatusMessage = $"Picked {picked} ({present.Count(s => _pickedStudentIds.Contains(s.ID))}/{present.Count})";
+
+        int pickedCount = present.Count(s => _pickedStudentIds.Contains(s.ID));
+        TrackLoad(RecordActivityAsync(
+            course.ID,
+            EffectiveActivityDate(),
+            "Recitation",
+            $"Picked {picked} ({pickedCount}/{present.Count})"));
+        StatusMessage = $"Picked {picked} ({pickedCount}/{present.Count})";
     }
 
+    /// <summary>Clears the in-memory recitation pool so present students can be picked again.</summary>
     public void ResetPickedStudents()
     {
         _pickedStudentIds.Clear();
@@ -599,6 +722,7 @@ public class CourseViewModel : INotifyPropertyChanged
         StatusMessage = "Reset picker";
     }
 
+    /// <summary>Divides currently present students into randomized groups of GroupSize.</summary>
     public void GenerateGroups()
     {
         var present = GetPresentStudents();
@@ -618,6 +742,7 @@ public class CourseViewModel : INotifyPropertyChanged
         StatusMessage = $"Created {Groups.Count} group(s)";
     }
 
+    /// <summary>Awaits all currently tracked background load and log tasks.</summary>
     public async Task WaitForPendingLoadsAsync()
     {
         while (true)
@@ -633,7 +758,39 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
-    // helper methods
+    private void OnAttendanceDraftPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(AttendanceDraft.HasUnsavedChanges):
+                OnPropertyChanged(nameof(HasUnsavedChanges));
+                break;
+            case nameof(AttendanceDraft.PresentCount):
+                OnPropertyChanged(nameof(PresentCount));
+                break;
+            case nameof(AttendanceDraft.AbsentCount):
+                OnPropertyChanged(nameof(AbsentCount));
+                break;
+            case nameof(AttendanceDraft.TotalCount):
+                OnPropertyChanged(nameof(TotalCount));
+                break;
+            case nameof(AttendanceDraft.AttendanceSummary):
+                OnPropertyChanged(nameof(AttendanceSummary));
+                break;
+        }
+    }
+
+    private void ResetActivityState()
+    {
+        _pickedStudentIds.Clear();
+        PickedStudent = null;
+        Groups.Clear();
+        Sessions.Clear();
+        ActivityLogs.Clear();
+        _attendance.Clear();
+        SelectedSession = null;
+    }
+
     private void TrackLoad(Task loadTask)
     {
         lock (_pendingLoads)
@@ -644,6 +801,24 @@ public class CourseViewModel : INotifyPropertyChanged
         _ = loadTask.ContinueWith(
             t => { lock (_pendingLoads) { _pendingLoads.Remove(t); } },
             TaskScheduler.Default);
+    }
+
+    private async Task RecordActivityAsync(int courseId, string date, string activityType, string summary)
+    {
+        if (_activityLogRepository is null) return;
+
+        try
+        {
+            var entry = new ActivityLog(courseId, date, activityType, summary);
+            var saved = await Task.Run(() => _activityLogRepository.AddLog(entry));
+
+            if (IsSelected(courseId))
+                ActivityLogs.Insert(0, saved);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+        }
     }
 
     private (Session? Session, List<AttendanceItemViewModel> Items) ReadAttendance(int courseId, string date)
@@ -659,13 +834,23 @@ public class CourseViewModel : INotifyPropertyChanged
         return (null, roster.Select(s => new AttendanceItemViewModel(s, isPresent: false)).ToList());
     }
 
+    private string EffectiveActivityDate()
+    {
+        string trimmed = SelectedDate.Trim();
+        return IsValidIsoDate(trimmed)
+            ? trimmed
+            : DateTime.Today.ToString("yyyy-MM-dd");
+    }
+
+    private static bool IsValidIsoDate(string value)
+        => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
     private List<Student> GetPresentStudents() => _attendance.GetPresentStudents();
 
-    // shared by add, copy, and import
     private void ShowAddedStudent(Student student)
     {
         Students.Add(student);
-        // saved sessions are historical records
+
         if (!HasSavedSession)
             _attendance.Add(new AttendanceItemViewModel(student, isPresent: false));
     }
@@ -678,7 +863,6 @@ public class CourseViewModel : INotifyPropertyChanged
 
     private static string CourseLabel(Course course) => $"{course.Code} - {course.Name}";
 
-    // race condition guard
     private bool IsSelected(int courseId) => SelectedCourse?.ID == courseId;
 
     private static void ReplaceAll<T>(ObservableCollection<T> target, IEnumerable<T> items)
