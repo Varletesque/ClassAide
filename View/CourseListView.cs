@@ -14,14 +14,14 @@ using ClassAideApp.ViewModel;
 
 public class CourseListView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private ListBox _courseList = null!;
     private TextBox _searchBox = null!;
     private DispatcherTimer? _statusTimer;
 
     public event Action<Course>? CourseSelected;
 
-    public CourseListView(CourseViewModel viewModel)
+    public CourseListView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
@@ -34,7 +34,7 @@ public class CourseListView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(CourseViewModel.StatusMessage)) return;
+        if (e.PropertyName != nameof(ClassViewModel.StatusMessage)) return;
         if (string.IsNullOrEmpty(_viewModel.StatusMessage)) return;
 
         _statusTimer?.Stop();
@@ -297,7 +297,7 @@ public class CourseListView : UserControl
             Margin = new Thickness(16, 8, 16, 16)
         };
 
-        statusMessage.Bind(TextBlock.TextProperty, new Binding(nameof(CourseViewModel.StatusMessage)));
+        statusMessage.Bind(TextBlock.TextProperty, new Binding(nameof(ClassViewModel.StatusMessage)));
         return statusMessage;
     }
 }

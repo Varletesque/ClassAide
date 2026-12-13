@@ -17,7 +17,7 @@ using ClassAideApp.ViewModel;
 
 public class SessionView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
 
     private Control _emptyStateView = null!;
     private Control _activeCourseView = null!;
@@ -36,7 +36,7 @@ public class SessionView : UserControl
 
     private bool _showingRandomTools;
 
-    public SessionView(CourseViewModel viewModel)
+    public SessionView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
@@ -55,7 +55,7 @@ public class SessionView : UserControl
     // view state switching
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedCourse))
+        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
         {
             _studentSearchBox.Text = string.Empty;
             SetActiveTab(showRandomTools: false);
@@ -271,7 +271,7 @@ public class SessionView : UserControl
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 6),
             Margin = new Thickness(0, 0, 8, 4),
-            [!TextBox.TextProperty] = new Binding(nameof(CourseViewModel.SelectedDate))
+            [!TextBox.TextProperty] = new Binding(nameof(ClassViewModel.SelectedDate))
             {
                 Mode = BindingMode.TwoWay
             }
@@ -302,7 +302,7 @@ public class SessionView : UserControl
         saveBtn.Click += async (_, _) => await _viewModel.SaveAttendanceAsync();
 
         var deleteSessionBtn = CreateToolbarButton("Delete Session", "#C62828");
-        deleteSessionBtn[!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.HasSavedSession));
+        deleteSessionBtn[!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.HasSavedSession));
         deleteSessionBtn.Click += async (_, _) => await _viewModel.DeleteAttendanceSessionAsync();
 
         var unsavedBadge = new TextBlock
@@ -313,7 +313,7 @@ public class SessionView : UserControl
             FontWeight = FontWeight.Bold,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(6, 0, 0, 4),
-            [!Visual.IsVisibleProperty] = new Binding(nameof(CourseViewModel.HasUnsavedChanges))
+            [!Visual.IsVisibleProperty] = new Binding(nameof(ClassViewModel.HasUnsavedChanges))
         };
 
         barWrap.Children.Add(dateBox);
@@ -518,7 +518,7 @@ public class SessionView : UserControl
             CornerRadius = new CornerRadius(4),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
-            [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
+            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
         };
 
         removeStudentButton.Click += async (_, e) =>
@@ -593,7 +593,7 @@ public class SessionView : UserControl
             FontSize = 18,
             FontWeight = FontWeight.Bold,
             Foreground = new SolidColorBrush(Color.Parse("#81C784")),
-            [!TextBlock.TextProperty] = new Binding(nameof(CourseViewModel.PickedStudent))
+            [!TextBlock.TextProperty] = new Binding(nameof(ClassViewModel.PickedStudent))
             {
                 TargetNullValue = "No student picked yet"
             }
@@ -655,7 +655,7 @@ public class SessionView : UserControl
             Increment = 1,
             Width = 110,
             Margin = new Thickness(0, 0, 12, 4),
-            [!NumericUpDown.ValueProperty] = new Binding(nameof(CourseViewModel.GroupSize))
+            [!NumericUpDown.ValueProperty] = new Binding(nameof(ClassViewModel.GroupSize))
             {
                 Mode = BindingMode.TwoWay
             }
