@@ -468,7 +468,7 @@ public class CourseViewModel : INotifyPropertyChanged
             var id = course.ID;
             var date = SelectedDate.Trim();
 
-            var (session, items) = await Task.Run(() => ReadAttendance(id, date));
+            var (session, items) = await Task.Run(() => ReadAttendance(id, date)); // ERROR
 
             if (loadId != _attendanceLoadId) return;
 
