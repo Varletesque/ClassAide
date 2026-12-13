@@ -5,6 +5,13 @@ namespace ClassAideApp.Service;
 
 public static class CsvAttendanceExporter
 {
+    // windows forbidden filename characters
+    private static readonly HashSet<char> InvalidFileNameChars =
+    [
+        ..Path.GetInvalidFileNameChars(),
+        '<', '>', ':', '"', '/', '\\', '|', '?', '*'
+    ];
+
     public static string BuildDefaultFileName(Course course, string date)
     {
         ArgumentNullException.ThrowIfNull(course);
@@ -80,12 +87,12 @@ public static class CsvAttendanceExporter
 
     private static string SanitizeFileNamePart(string input)
     {
-        char[] invalidChars = Path.GetInvalidFileNameChars();
         var cleaned = new StringBuilder(input.Length);
 
         foreach (char ch in input)
         {
-            cleaned.Append(invalidChars.Contains(ch) || char.IsWhiteSpace(ch) ? '_' : ch);
+            bool isInvalid = InvalidFileNameChars.Contains(ch) || char.IsWhiteSpace(ch);
+            cleaned.Append(isInvalid ? '_' : ch);
         }
 
         return cleaned.ToString();
