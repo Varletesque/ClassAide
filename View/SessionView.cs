@@ -19,7 +19,6 @@ public class SessionView : UserControl
     private Control _sessionHistoryView = null!;
     private SessionCardView _sessionCardView = null!;
 
-    // Session history view fields
     private TextBlock _historyCourseHeaderText = null!;
     private TextBlock _historyStatsText = null!;
     private WrapPanel _sessionListPanel = null!;
@@ -215,7 +214,6 @@ public class SessionView : UserControl
         return rootGrid;
     }
 
-    // REMOVED "Late" from the signature and the text
     private Control BuildSessionCard(Session session, int presentCount, int absentCount, int groupCount, int pickCount)
     {
         var cardBorder = new Border
@@ -288,7 +286,6 @@ public class SessionView : UserControl
 
         var statsText = new TextBlock 
         { 
-            // Removed "Late" from the string
             Text = $"{presentCount} Present | {absentCount} Absent", 
             Foreground = Brushes.LightGray,
             FontSize = 13
@@ -336,11 +333,10 @@ public class SessionView : UserControl
 
         var sessions = _viewModel.Sessions;
         
-        _historyStatsText.Text = $"{sessions.Count} sessions";
+        _historyStatsText.Text = $"{sessions.Count} sessions · {_viewModel.Students.Count} students";
 
         foreach (var session in sessions)
         {
-            // Load the stats for this specific session
             _viewModel.SelectedDate = session.Date;
             await _viewModel.WaitForPendingLoadsAsync();
             

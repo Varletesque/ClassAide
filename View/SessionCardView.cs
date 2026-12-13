@@ -240,7 +240,7 @@ public class SessionCardView : UserControl
         return tabsStack;
     }
 
-        private Control BuildAttendanceActionBar()
+    private Control BuildAttendanceActionBar()
     {
         var actionGrid = new Grid
         {
@@ -261,7 +261,6 @@ public class SessionCardView : UserControl
         Grid.SetColumn(leftButtons, 0);
         actionGrid.Children.Add(leftButtons);
 
-        // FIXED: Use a DataBinding to automatically update the count
         _studentCountText = new TextBlock
         {
             Foreground = Brushes.Gray,
@@ -300,7 +299,7 @@ public class SessionCardView : UserControl
         };
     }
 
-    private async System.Threading.Tasks.Task OpenAddStudentDialogAsync()
+        private async System.Threading.Tasks.Task OpenAddStudentDialogAsync()
     {
         Course? selectedCourse = _viewModel.SelectedCourse;
         if (selectedCourse is null) return;
@@ -308,6 +307,7 @@ public class SessionCardView : UserControl
         var parentWindow = TopLevel.GetTopLevel(this) as Window;
         if (parentWindow is null) return;
 
+        // 1. Open the dialog. It saves to the DB when you click Add.
         var dialog = new StudentManagementDialog(selectedCourse, _viewModel);
         bool saved = await dialog.ShowDialogAsync(parentWindow);
 
@@ -315,31 +315,32 @@ public class SessionCardView : UserControl
         {
             _viewModel.StatusMessage = $"Students updated for {selectedCourse.Code}";
             
-            // Re-fetch the attendance list from the database
+            // 2. Wait for the dialog's DB saves to finish
+            await _viewModel.WaitForPendingLoadsAsync();
+            
+            // 3. Tell the ViewModel to rebuild the AttendanceList for this specific date
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
             
+            // 4. Force the UI to rebuild
             RefreshStudentList();
         }
     }
 
-        private void RefreshStudentList()
+       private void RefreshStudentList()
     {
         if (_studentCardsList == null) return;
 
-        // Force the UI to completely rebuild the list
+        // Setting ItemsSource to null forces Avalonia to drop the old items entirely
         _studentCardsList.ItemsSource = null;
+        
+        // Set it back to the newly populated list
         _studentCardsList.ItemsSource = _viewModel.AttendanceList;
         
+        // Update the "No students in this class yet" text
         if (_emptyRosterText != null)
         {
             _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
-        }
-        
-        // This ensures the "X students" text is accurate
-        if (_studentCountText != null)
-        {
-            _studentCountText.Text = $"{_viewModel.AttendanceList.Count} students";
         }
     }
 
@@ -473,18 +474,21 @@ public class SessionCardView : UserControl
             [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
         };
 
-        removeStudentButton.Click += async (_, e) =>
+                removeStudentButton.Click += async (_, e) =>
         {
             e.Handled = true;
             
-            // Remove from DB
+            // 1. Remove the student from the course in the database
             await _viewModel.RemoveStudentAsync(item.Student);
             
-            // Wait for the DB task, then reload the UI
+            // 2. Wait for the ViewModel's background tasks to finish
             await _viewModel.WaitForPendingLoadsAsync();
+            
+            // 3. Tell the ViewModel to rebuild the AttendanceList for this specific date
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
             
+            // 4. Force the UI to rebuild
             RefreshStudentList();
         };
 
@@ -556,7 +560,6 @@ public class SessionCardView : UserControl
 
         UpdateVisuals();
 
-        // Update the visuals AND the counter in the action bar immediately
         pBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = true; UpdateVisuals(); RefreshStudentList(); };
         aBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = false; UpdateVisuals(); RefreshStudentList(); };
 

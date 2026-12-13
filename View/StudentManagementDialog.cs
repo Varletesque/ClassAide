@@ -162,10 +162,10 @@ public class StudentManagementDialog : Window
     {
         return new TextBox
         {
-            PlaceholderText = placeholder,
+            Watermark = placeholder, // Fixed from PlaceholderText
             Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
             Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
+            WatermarkForeground = new SolidColorBrush(Color.Parse("#A0A0A0")), // Fixed from PlaceholderForeground
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 8),
             Margin = margin
