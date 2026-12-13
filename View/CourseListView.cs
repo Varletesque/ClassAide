@@ -277,11 +277,14 @@ public class CourseListView : UserControl
             Content = cardGrid
         };
 
-        cardButton.Click += (_, _) =>
+        cardButton.Click += async (_, _) =>
         {
             _viewModel.SelectedCourse = course;
             CourseSelected?.Invoke(course);
             _viewModel.StatusMessage = $"Selected: {course.Code}";
+            
+            // WAIT for the background database loads to finish before the UI switches
+            await _viewModel.WaitForPendingLoadsAsync(); 
         };
 
         return cardButton;
