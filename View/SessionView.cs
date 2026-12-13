@@ -194,7 +194,7 @@ public class SessionView : UserControl
 
         _randomToolsTabButton = new Button
         {
-            Content = "Random Tools",
+            Content = "Tools",
             Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,
