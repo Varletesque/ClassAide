@@ -7,10 +7,13 @@ namespace ClassAideApp.ViewModel;
 
 public class AttendanceDraft : INotifyPropertyChanged
 {
+    private readonly ObservableCollection<AttendanceItemViewModel> _items = new();
     private readonly HashSet<int> _savedPresentIds = new();
     private bool _hasUnsavedChanges;
+    private int _presentCount;
+    private int _totalCount;
 
-    public ObservableCollection<AttendanceItemViewModel> Items { get; } = new();
+    public ReadOnlyObservableCollection<AttendanceItemViewModel> Items { get; }
 
     public bool HasUnsavedChanges
     {
@@ -23,8 +26,47 @@ public class AttendanceDraft : INotifyPropertyChanged
         }
     }
 
+    public int PresentCount
+    {
+        get => _presentCount;
+        private set
+        {
+            if (_presentCount == value) return;
+            _presentCount = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AbsentCount));
+            OnPropertyChanged(nameof(AttendanceSummary));
+        }
+    }
+
+    public int TotalCount
+    {
+        get => _totalCount;
+        private set
+        {
+            if (_totalCount == value) return;
+            _totalCount = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(AbsentCount));
+            OnPropertyChanged(nameof(AttendanceSummary));
+        }
+    }
+
+    public int AbsentCount => TotalCount - PresentCount;
+
+    public string AttendanceSummary => TotalCount == 0
+        ? "No students"
+        : $"Present: {PresentCount} / {TotalCount} ({AbsentCount} absent)";
+
+    public AttendanceDraft()
+    {
+        Items = new ReadOnlyObservableCollection<AttendanceItemViewModel>(_items);
+    }
+
     public void Load(IEnumerable<AttendanceItemViewModel> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
+
         Clear();
         foreach (var item in items)
         {
@@ -33,40 +75,44 @@ public class AttendanceDraft : INotifyPropertyChanged
 
         SetBaseline(PresentIds());
         HasUnsavedChanges = false;
+        RefreshCounts();
     }
 
     public void Clear()
     {
-        foreach (var item in Items)
+        foreach (var item in _items)
         {
             item.PropertyChanged -= OnItemChanged;
         }
 
-        Items.Clear();
+        _items.Clear();
         _savedPresentIds.Clear();
         HasUnsavedChanges = false;
+        RefreshCounts();
     }
 
     public void Add(AttendanceItemViewModel item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+
         Attach(item);
-        RefreshChanges();
+        RefreshState();
     }
 
     public bool Remove(int studentId)
     {
-        var item = Items.FirstOrDefault(i => i.Student.ID == studentId);
+        var item = _items.FirstOrDefault(i => i.Student.ID == studentId);
         if (item is null) return false;
 
         item.PropertyChanged -= OnItemChanged;
-        Items.Remove(item);
-        RefreshChanges();
+        _items.Remove(item);
+        RefreshState();
         return true;
     }
 
     public void SetAll(bool isPresent)
     {
-        foreach (var item in Items)
+        foreach (var item in _items)
         {
             item.IsPresent = isPresent;
         }
@@ -76,30 +122,32 @@ public class AttendanceDraft : INotifyPropertyChanged
 
     public void MarkSaved(IEnumerable<StudentAttendance> saved)
     {
+        ArgumentNullException.ThrowIfNull(saved);
+
         SetBaseline(saved.Where(a => a.IsPresent).Select(a => a.Student.ID));
         RefreshChanges();
     }
 
     public List<Student> GetPresentStudents()
-        => Items.Where(i => i.IsPresent).Select(i => i.Student).ToList();
+        => _items.Where(i => i.IsPresent).Select(i => i.Student).ToList();
 
     public List<StudentAttendance> ToModels()
-        => Items.Select(i => i.ToModel()).ToList();
+        => _items.Select(i => i.ToModel()).ToList();
 
     private void Attach(AttendanceItemViewModel item)
     {
         item.PropertyChanged += OnItemChanged;
-        Items.Add(item);
+        _items.Add(item);
     }
 
     private void OnItemChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AttendanceItemViewModel.IsPresent))
-            RefreshChanges();
+            RefreshState();
     }
 
     private IEnumerable<int> PresentIds()
-        => Items.Where(i => i.IsPresent).Select(i => i.Student.ID);
+        => _items.Where(i => i.IsPresent).Select(i => i.Student.ID);
 
     private void SetBaseline(IEnumerable<int> presentIds)
     {
@@ -107,8 +155,20 @@ public class AttendanceDraft : INotifyPropertyChanged
         _savedPresentIds.UnionWith(presentIds);
     }
 
+    private void RefreshState()
+    {
+        RefreshChanges();
+        RefreshCounts();
+    }
+
     private void RefreshChanges()
         => HasUnsavedChanges = !_savedPresentIds.SetEquals(PresentIds());
+
+    private void RefreshCounts()
+    {
+        TotalCount = _items.Count;
+        PresentCount = _items.Count(i => i.IsPresent);
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

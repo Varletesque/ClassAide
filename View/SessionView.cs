@@ -47,7 +47,9 @@ public class SessionView : UserControl
         _sessionHistoryView = BuildSessionHistoryView();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Sessions.CollectionChanged += OnSessionsCollectionChanged; 
+
+        // ReadOnlyObservableCollection exposes CollectionChanged via INotifyCollectionChanged
+        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnAttendanceListChanged;
 
         UpdateActiveView();
 
