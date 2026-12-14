@@ -24,6 +24,7 @@ public class SessionView : UserControl
     private readonly StatusBanner _statusBanner;
     private CancellationTokenSource? _statusCts;
 
+    private ContentControl _workspaceHost = null!;
     private Control _emptyStateView = null!;
     private Control _sessionHistoryView = null!;
     private SessionCardView _sessionCardView = null!;
@@ -46,7 +47,7 @@ public class SessionView : UserControl
             _viewModel,
             onBackToHistory: () =>
             {
-                Content = _sessionHistoryView;
+                _workspaceHost.Content = _sessionHistoryView;
                 _isRefreshing = false;
                 RefreshSessionHistory();
             },
@@ -58,12 +59,13 @@ public class SessionView : UserControl
                 await _viewModel.LoadSessionsAsync();
                 await _viewModel.WaitForPendingLoadsAsync();
 
-                Content = _sessionHistoryView;
+                _workspaceHost.Content = _sessionHistoryView;
                 _isRefreshing = false;
                 RefreshSessionHistory();
             });
 
         _sessionHistoryView = BuildSessionHistoryView();
+        Content = BuildRootShell();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Sessions.CollectionChanged += OnSessionsCollectionChanged;
@@ -78,6 +80,35 @@ public class SessionView : UserControl
             _statusCts?.Cancel();
             _statusCts?.Dispose();
         };
+    }
+
+    private Control BuildRootShell()
+    {
+        var shellGrid = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*, Auto"),
+            Background = new SolidColorBrush(Color.Parse("#18181B"))
+        };
+
+        _workspaceHost = new ContentControl
+        {
+            Content = _emptyStateView
+        };
+        Grid.SetRow(_workspaceHost, 0);
+        shellGrid.Children.Add(_workspaceHost);
+
+        var statusBar = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#111113")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#27272A")),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(28, 8),
+            Child = _statusBanner
+        };
+        Grid.SetRow(statusBar, 1);
+        shellGrid.Children.Add(statusBar);
+
+        return shellGrid;
     }
 
     private void BindStatusMessage(CourseViewModel viewModel)
@@ -141,7 +172,7 @@ public class SessionView : UserControl
 
     private void OnSessionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (Content != _sessionHistoryView) return;
+        if (_workspaceHost.Content != _sessionHistoryView) return;
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -177,12 +208,12 @@ public class SessionView : UserControl
             Course? selectedCourse = _viewModel.SelectedCourse;
             if (selectedCourse is null)
             {
-                Content = _emptyStateView;
+                _workspaceHost.Content = _emptyStateView;
                 return;
             }
 
             _historyCourseHeaderText.Text = $"{selectedCourse.Code} | {selectedCourse.Name}";
-            Content = _sessionHistoryView;
+            _workspaceHost.Content = _sessionHistoryView;
             _isRefreshing = false;
             RefreshSessionHistory();
         }
@@ -228,7 +259,7 @@ public class SessionView : UserControl
     {
         var rootGrid = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto, Auto, *, Auto"),
+            RowDefinitions = new RowDefinitions("Auto, Auto, *"),
             Background = new SolidColorBrush(Color.Parse("#18181B"))
         };
 
@@ -339,17 +370,6 @@ public class SessionView : UserControl
         Grid.SetRow(scrollViewer, 2);
         rootGrid.Children.Add(scrollViewer);
 
-        var statusBar = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#111113")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#27272A")),
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(28, 8),
-            Child = _statusBanner
-        };
-        Grid.SetRow(statusBar, 3);
-        rootGrid.Children.Add(statusBar);
-
         return rootGrid;
     }
 
@@ -449,7 +469,7 @@ public class SessionView : UserControl
                 Console.Error.WriteLine($"Delete session error: {ex}");
             }
 
-            if (Content == _sessionHistoryView)
+            if (_workspaceHost.Content == _sessionHistoryView)
             {
                 _isRefreshing = false;
                 RefreshSessionHistory();
@@ -468,6 +488,14 @@ public class SessionView : UserControl
         };
         stack.Children.Add(statsText);
 
+        var divider = new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.Parse("#323238")),
+            Margin = new Thickness(0, 2)
+        };
+        stack.Children.Add(divider);
+
         var footerText = new TextBlock
         {
             Text = $"Groups: {groupCount}  |  Picks: {pickCount}",
@@ -484,7 +512,7 @@ public class SessionView : UserControl
 
             _viewModel.SelectedDate = session.Date;
             await _viewModel.WaitForPendingLoadsAsync();
-            Content = _sessionCardView;
+            _workspaceHost.Content = _sessionCardView;
             _sessionCardView.ForceUpdateDate();
         };
 
@@ -493,7 +521,7 @@ public class SessionView : UserControl
 
     private void RefreshSessionHistory()
     {
-        if (Content != _sessionHistoryView) return;
+        if (_workspaceHost.Content != _sessionHistoryView) return;
         if (_isRefreshing) return;
         _isRefreshing = true;
 

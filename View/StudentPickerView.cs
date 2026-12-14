@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -20,6 +20,9 @@ public class StudentPickerView : UserControl
     private readonly Random _rng = new();
 
     private StackPanel _recentPicksPanel = null!;
+    private Border _pickerCard = null!;
+    private Border _spotlightBadge = null!;
+    private TextBlock _spotlightBadgeText = null!;
     private TextBlock _pickedLabel = null!;
     private TextBlock _subStatusLabel = null!;
     private NumericUpDown _pointsInput = null!;
@@ -45,7 +48,7 @@ public class StudentPickerView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedDate))
+        if (e.PropertyName is nameof(CourseViewModel.SelectedDate) or nameof(CourseViewModel.SelectedCourse))
         {
             Dispatcher.UIThread.Post(() =>
             {
@@ -73,6 +76,28 @@ public class StudentPickerView : UserControl
             Spacing = 18
         };
 
+        _spotlightBadgeText = new TextBlock
+        {
+            Text = "Selected for Recitation",
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#4ADE80")),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        _spotlightBadge = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#1B3A24")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(14, 5),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsVisible = false,
+            Child = _spotlightBadgeText
+        };
+
         _pickedLabel = new TextBlock
         {
             Text = "READY",
@@ -80,46 +105,42 @@ public class StudentPickerView : UserControl
             FontWeight = FontWeight.Bold,
             Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
         };
 
         _subStatusLabel = new TextBlock
         {
             Text = "Pick a present student for recitation",
-            FontSize = 13,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            HorizontalAlignment = HorizontalAlignment.Center
+            FontSize = 13.5,
+            Foreground = new SolidColorBrush(Color.Parse("#8E9299")),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center
         };
 
         var cardContent = new StackPanel
         {
-            Spacing = 10,
+            Spacing = 12,
             HorizontalAlignment = HorizontalAlignment.Center
         };
 
-        cardContent.Children.Add(new TextBlock
-        {
-            Text = "RANDOM STUDENT",
-            FontSize = 11.5,
-            FontWeight = FontWeight.Bold,
-            LetterSpacing = 0.8,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-
+        cardContent.Children.Add(_spotlightBadge);
         cardContent.Children.Add(_pickedLabel);
         cardContent.Children.Add(_subStatusLabel);
 
-        var pickerCard = new Border
+        _pickerCard = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#26262B")),
+            Background = new SolidColorBrush(Color.Parse("#222226")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#404540")),
+            BorderThickness = new Thickness(1.25),
             CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(36, 48),
-            MinWidth = 440,
+            Padding = new Thickness(48, 28),
+            MinWidth = 460,
+            MaxWidth = 720,
             Child = cardContent
         };
 
-        mainArea.Children.Add(pickerCard);
+        mainArea.Children.Add(_pickerCard);
 
         var pointsRow = new StackPanel
         {
@@ -233,6 +254,8 @@ public class StudentPickerView : UserControl
 
         if (presentStudents.Count == 0)
         {
+            _currentlyPickedStudent = null;
+            _spotlightBadge.IsVisible = false;
             _pickedLabel.Text = "NO PRESENT STUDENTS";
             _subStatusLabel.Text = "Mark students as Present in Attendance first";
             _confirmBtn.IsEnabled = false;
@@ -240,8 +263,19 @@ public class StudentPickerView : UserControl
         }
 
         _currentlyPickedStudent = presentStudents[_rng.Next(presentStudents.Count)];
-        _pickedLabel.Text = $"{_currentlyPickedStudent.FirstName} {_currentlyPickedStudent.LastName}".ToUpperInvariant();
-        _subStatusLabel.Text = "Ready to award points";
+        _spotlightBadge.IsVisible = true;
+        _pickedLabel.Text = $"{_currentlyPickedStudent.LastName}, {_currentlyPickedStudent.FirstName}";
+
+        string studentNo = _currentlyPickedStudent.StudentNumber?.Trim() ?? string.Empty;
+        string courseCode = _viewModel.SelectedCourse?.Code?.Trim() ?? string.Empty;
+
+        if (!string.IsNullOrEmpty(studentNo) && !string.IsNullOrEmpty(courseCode))
+            _subStatusLabel.Text = $"Student No. {studentNo} · {courseCode}";
+        else if (!string.IsNullOrEmpty(studentNo))
+            _subStatusLabel.Text = $"Student No. {studentNo}";
+        else
+            _subStatusLabel.Text = courseCode;
+
         _confirmBtn.IsEnabled = true;
     }
 
@@ -269,6 +303,7 @@ public class StudentPickerView : UserControl
     private void ResetPickerState()
     {
         _currentlyPickedStudent = null;
+        _spotlightBadge.IsVisible = false;
         _pickedLabel.Text = "READY";
         _subStatusLabel.Text = "Pick a present student for recitation";
         _confirmBtn.IsEnabled = false;

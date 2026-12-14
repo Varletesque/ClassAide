@@ -104,7 +104,8 @@ public class CourseListView : UserControl
             Spacing = 12
         };
 
-        headerStack.Children.Add(new TextBlock
+        var titleStack = new StackPanel { Spacing = 2 };
+        titleStack.Children.Add(new TextBlock
         {
             Text = "MY CLASSES",
             FontWeight = FontWeight.Bold,
@@ -112,12 +113,14 @@ public class CourseListView : UserControl
             LetterSpacing = 0.5,
             Foreground = Brushes.White
         });
-
-        var buttonGrid = new Grid
+        titleStack.Children.Add(new TextBlock
         {
-            ColumnDefinitions = new ColumnDefinitions("*, *"),
-            ColumnSpacing = 8
-        };
+            Text = "Offline Classroom Manager",
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"))
+        });
+
+        headerStack.Children.Add(titleStack);
 
         var addButton = new Button
         {
@@ -132,24 +135,7 @@ public class CourseListView : UserControl
         };
         addButton.Click += async (_, _) => await OpenAddCourseDialogAsync();
 
-        var importButton = new Button
-        {
-            Content = "Import",
-            Background = new SolidColorBrush(Color.Parse("#34343A")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center
-        };
-        importButton.Click += async (_, _) => await ImportRosterCsvAsync();
-
-        Grid.SetColumn(addButton, 0);
-        Grid.SetColumn(importButton, 1);
-        buttonGrid.Children.Add(addButton);
-        buttonGrid.Children.Add(importButton);
-
-        headerStack.Children.Add(buttonGrid);
+        headerStack.Children.Add(addButton);
         return headerStack;
     }
 
