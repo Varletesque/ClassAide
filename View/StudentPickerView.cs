@@ -2,26 +2,31 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
-using Avalonia.Data;
+using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
 
+namespace ClassAideApp.View;
+
 public class StudentPickerView : UserControl
 {
+    private readonly record struct RecentPickEntry(Student Student, int Points, DateTime PickedAt);
+
     private readonly CourseViewModel _viewModel;
+    private readonly Random _rng = new();
+
     private StackPanel _recentPicksPanel = null!;
     private TextBlock _pickedLabel = null!;
+    private TextBlock _subStatusLabel = null!;
     private NumericUpDown _pointsInput = null!;
-    
     private Button _confirmBtn = null!;
-    private Student? _currentlyPickedStudent = null;
+    private Student? _currentlyPickedStudent;
 
-    private readonly List<Student> _recentPicks = new();
+    private readonly List<RecentPickEntry> _recentPicks = new();
     private readonly Dictionary<int, int> _studentPoints = new();
 
     public StudentPickerView(CourseViewModel viewModel)
@@ -40,13 +45,15 @@ public class StudentPickerView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedDate) || 
-            e.PropertyName == nameof(CourseViewModel.AttendanceList))
+        if (e.PropertyName == nameof(CourseViewModel.SelectedDate))
         {
-            _studentPoints.Clear();
-            _recentPicks.Clear();
-            ResetPickerState();
-            RefreshRecentPicks();
+            Dispatcher.UIThread.Post(() =>
+            {
+                _studentPoints.Clear();
+                _recentPicks.Clear();
+                ResetPickerState();
+                RefreshRecentPicks();
+            });
         }
     }
 
@@ -54,8 +61,8 @@ public class StudentPickerView : UserControl
     {
         var rootGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("2*, 1*"),
-            Margin = new Thickness(24, 16),
+            ColumnDefinitions = new ColumnDefinitions("*, 300"),
+            Margin = new Thickness(28, 18),
             ColumnSpacing = 24
         };
 
@@ -63,41 +70,52 @@ public class StudentPickerView : UserControl
         {
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Spacing = 20
+            Spacing = 18
         };
 
         _pickedLabel = new TextBlock
         {
             Text = "READY",
-            FontSize = 32,
+            FontSize = 30,
             FontWeight = FontWeight.Bold,
             Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center
         };
 
-        var cardContent = new StackPanel
+        _subStatusLabel = new TextBlock
         {
-            Spacing = 12,
+            Text = "Pick a present student for recitation",
+            FontSize = 13,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        
+
+        var cardContent = new StackPanel
+        {
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
         cardContent.Children.Add(new TextBlock
         {
             Text = "RANDOM STUDENT",
-            FontSize = 12,
-            Foreground = Brushes.Gray,
+            FontSize = 11.5,
+            FontWeight = FontWeight.Bold,
+            LetterSpacing = 0.8,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             HorizontalAlignment = HorizontalAlignment.Center
         });
-        
+
         cardContent.Children.Add(_pickedLabel);
+        cardContent.Children.Add(_subStatusLabel);
 
         var pickerCard = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(40, 60, 40, 60),
-            Width = 480,
+            Background = new SolidColorBrush(Color.Parse("#26262B")),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(36, 48),
+            MinWidth = 440,
             Child = cardContent
         };
 
@@ -109,12 +127,13 @@ public class StudentPickerView : UserControl
             Spacing = 12,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        
-        pointsRow.Children.Add(new TextBlock 
-        { 
-            Text = "Points to award:", 
-            Foreground = Brushes.LightGray, 
-            VerticalAlignment = VerticalAlignment.Center 
+
+        pointsRow.Children.Add(new TextBlock
+        {
+            Text = "Points to award:",
+            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB")),
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 13.5
         });
 
         _pointsInput = new NumericUpDown
@@ -123,12 +142,12 @@ public class StudentPickerView : UserControl
             Minimum = 1,
             Maximum = 100,
             Increment = 1,
-            Width = 100,
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Width = 110,
+            Background = new SolidColorBrush(Color.Parse("#323237")),
             Foreground = Brushes.White
         };
         pointsRow.Children.Add(_pointsInput);
-        
+
         mainArea.Children.Add(pointsRow);
 
         var buttonsRow = new StackPanel
@@ -141,29 +160,31 @@ public class StudentPickerView : UserControl
         var pickBtn = new Button
         {
             Content = "PICK RANDOM STUDENT",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Background = new SolidColorBrush(Color.Parse("#323237")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(24, 12)
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(20, 11),
+            FontSize = 12
         };
         pickBtn.Click += (_, _) => PickRandomStudent();
-        
+
         _confirmBtn = new Button
         {
             Content = "CONFIRM & AWARD",
             Background = new SolidColorBrush(Color.Parse("#2E7D32")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(24, 12),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(20, 11),
+            FontSize = 12,
             IsEnabled = false
         };
         _confirmBtn.Click += (_, _) => ConfirmAndAwardPoints();
 
         buttonsRow.Children.Add(pickBtn);
         buttonsRow.Children.Add(_confirmBtn);
-        
+
         mainArea.Children.Add(buttonsRow);
 
         Grid.SetColumn(mainArea, 0);
@@ -171,28 +192,28 @@ public class StudentPickerView : UserControl
 
         var sidebar = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(20)
+            Background = new SolidColorBrush(Color.Parse("#222226")),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(18)
         };
 
-        var sidebarStack = new StackPanel { Spacing = 16 };
-        
+        var sidebarStack = new StackPanel { Spacing = 14 };
+
         sidebarStack.Children.Add(new TextBlock
         {
             Text = "RECENT PICKS",
             FontWeight = FontWeight.Bold,
-            FontSize = 13,
-            Foreground = Brushes.LightGray
+            FontSize = 12,
+            LetterSpacing = 0.5,
+            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB"))
         });
 
-        _recentPicksPanel = new StackPanel { Spacing = 12 };
-        
+        _recentPicksPanel = new StackPanel { Spacing = 10 };
+
         var scrollViewer = new ScrollViewer
         {
             Content = _recentPicksPanel,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            MaxHeight = 400
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         sidebarStack.Children.Add(scrollViewer);
         sidebar.Child = sidebarStack;
@@ -213,13 +234,14 @@ public class StudentPickerView : UserControl
         if (presentStudents.Count == 0)
         {
             _pickedLabel.Text = "NO PRESENT STUDENTS";
+            _subStatusLabel.Text = "Mark students as Present in Attendance first";
+            _confirmBtn.IsEnabled = false;
             return;
         }
 
-        var rng = new Random();
-        _currentlyPickedStudent = presentStudents[rng.Next(presentStudents.Count)];
-
+        _currentlyPickedStudent = presentStudents[_rng.Next(presentStudents.Count)];
         _pickedLabel.Text = $"{_currentlyPickedStudent.FirstName} {_currentlyPickedStudent.LastName}".ToUpperInvariant();
+        _subStatusLabel.Text = "Ready to award points";
         _confirmBtn.IsEnabled = true;
     }
 
@@ -229,19 +251,13 @@ public class StudentPickerView : UserControl
 
         int pointsToAward = (int)(_pointsInput.Value ?? 1);
 
-        if (_studentPoints.ContainsKey(_currentlyPickedStudent.ID))
-        {
-            _studentPoints[_currentlyPickedStudent.ID] += pointsToAward;
-        }
-        else
-        {
-            _studentPoints[_currentlyPickedStudent.ID] = pointsToAward;
-        }
+        _studentPoints[_currentlyPickedStudent.ID] =
+            (_studentPoints.TryGetValue(_currentlyPickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
 
-        _recentPicks.RemoveAll(s => s.ID == _currentlyPickedStudent.ID);
-        _recentPicks.Insert(0, _currentlyPickedStudent); 
-        
-        if (_recentPicks.Count > 10) 
+        _recentPicks.RemoveAll(p => p.Student.ID == _currentlyPickedStudent.ID);
+        _recentPicks.Insert(0, new RecentPickEntry(_currentlyPickedStudent, pointsToAward, DateTime.Now));
+
+        if (_recentPicks.Count > 10)
         {
             _recentPicks.RemoveAt(10);
         }
@@ -254,6 +270,7 @@ public class StudentPickerView : UserControl
     {
         _currentlyPickedStudent = null;
         _pickedLabel.Text = "READY";
+        _subStatusLabel.Text = "Pick a present student for recitation";
         _confirmBtn.IsEnabled = false;
         _pointsInput.Value = 1;
     }
@@ -265,47 +282,52 @@ public class StudentPickerView : UserControl
 
         if (_recentPicks.Count == 0)
         {
-            _recentPicksPanel.Children.Add(new TextBlock { Text = "No picks yet", Foreground = Brushes.Gray, FontSize = 13 });
+            _recentPicksPanel.Children.Add(new TextBlock
+            {
+                Text = "No picks yet",
+                Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+                FontSize = 13
+            });
             return;
         }
 
-        foreach (var student in _recentPicks)
+        foreach (var entry in _recentPicks)
         {
             var rowGrid = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-                Margin = new Thickness(0, 0, 0, 8)
+                Margin = new Thickness(0, 0, 0, 6)
             };
 
             var logStack = new StackPanel { Spacing = 2 };
-            
+
             logStack.Children.Add(new TextBlock
             {
-                Text = $"{student.FirstName} {student.LastName}",
+                Text = $"{entry.Student.FirstName} {entry.Student.LastName}",
                 FontSize = 13,
                 Foreground = Brushes.White
             });
-            
+
             logStack.Children.Add(new TextBlock
             {
-                Text = DateTime.Now.ToString("h:mm tt"),
-                FontSize = 11,
-                Foreground = Brushes.Gray
+                Text = entry.PickedAt.ToString("h:mm tt"),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"))
             });
 
             Grid.SetColumn(logStack, 0);
             rowGrid.Children.Add(logStack);
 
-            int currentPoints = _studentPoints.ContainsKey(student.ID) ? _studentPoints[student.ID] : 0;
+            int totalPoints = _studentPoints.TryGetValue(entry.Student.ID, out int pts) ? pts : entry.Points;
             var pointsBadge = new Border
             {
                 Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = $"{currentPoints} pt{(currentPoints != 1 ? "s" : "")}",
+                    Text = $"{totalPoints} pt{(totalPoints != 1 ? "s" : "")}",
                     FontSize = 12,
                     FontWeight = FontWeight.Bold,
                     Foreground = Brushes.White

@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -9,8 +8,11 @@ using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
+
+namespace ClassAideApp.View;
 
 public class SessionCardView : UserControl
 {
@@ -22,7 +24,7 @@ public class SessionCardView : UserControl
     private GroupMakerView _groupMakerView = null!;
     private StudentPickerView _pickerView = null!;
     private ContentControl _bodyHost = null!;
-    
+
     private TextBlock _courseHeaderText = null!;
     private Button _attendanceTabButton = null!;
     private Button _randomToolsTabButton = null!;
@@ -36,25 +38,20 @@ public class SessionCardView : UserControl
         _viewModel = viewModel;
         _onBackToHistory = onBackToHistory;
         _onSaveAndClose = onSaveAndClose;
-        
+
         DataContext = _viewModel;
 
         _attendanceBodyView = BuildAttendanceBody();
         _groupMakerView = new GroupMakerView(_viewModel);
         _pickerView = new StudentPickerView(_viewModel);
-        
+
         Content = BuildMainLayout();
-        
+
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         this.DetachedFromVisualTree += (_, _) => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        
+
         UpdateHeaderDate();
         SetActiveTab("Attendance");
-
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => 
-        {
-            UpdateHeaderDate();
-        });
     }
 
     public void ForceUpdateDate()
@@ -66,11 +63,11 @@ public class SessionCardView : UserControl
     {
         if (e.PropertyName == nameof(CourseViewModel.SelectedDate))
         {
-            UpdateHeaderDate();
+            Dispatcher.UIThread.Post(UpdateHeaderDate);
         }
         else if (e.PropertyName == nameof(CourseViewModel.AttendanceList))
         {
-            RefreshStudentList();
+            Dispatcher.UIThread.Post(RefreshStudentList);
         }
     }
 
@@ -78,7 +75,7 @@ public class SessionCardView : UserControl
     {
         if (_courseHeaderText != null && DateTime.TryParse(_viewModel.SelectedDate, out var date))
         {
-            _courseHeaderText.Text = date.ToString("MMMM d, yyyy");
+            _courseHeaderText.Text = date.ToString("MMM dd, yyyy");
         }
     }
 
@@ -86,13 +83,13 @@ public class SessionCardView : UserControl
     {
         if (_bodyHost == null) return;
 
-        _attendanceTabButton.Foreground = Brushes.Gray;
+        _attendanceTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
         _attendanceTabButton.BorderBrush = Brushes.Transparent;
-        
-        _randomToolsTabButton.Foreground = Brushes.Gray;
+
+        _randomToolsTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
         _randomToolsTabButton.BorderBrush = Brushes.Transparent;
-        
-        _pickerTabButton.Foreground = Brushes.Gray;
+
+        _pickerTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
         _pickerTabButton.BorderBrush = Brushes.Transparent;
 
         if (tabName == "Attendance")
@@ -120,7 +117,7 @@ public class SessionCardView : UserControl
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, *"),
-            Background = new SolidColorBrush(Color.Parse("#1E1E1E"))
+            Background = new SolidColorBrush(Color.Parse("#18181B"))
         };
 
         Control topBar = BuildTopBar();
@@ -141,16 +138,16 @@ public class SessionCardView : UserControl
     {
         var topBarContainer = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Background = new SolidColorBrush(Color.Parse("#222226")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(24, 16)
+            Padding = new Thickness(28, 16)
         };
 
         var topBarStack = new StackPanel
         {
             Orientation = Orientation.Vertical,
-            Spacing = 16
+            Spacing = 14
         };
 
         topBarStack.Children.Add(BuildTopBarHeaderRow());
@@ -171,19 +168,35 @@ public class SessionCardView : UserControl
         {
             Content = "< Back to Section",
             Background = Brushes.Transparent,
-            Foreground = Brushes.LightGray,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13
         };
-        backToSectionBtn.Click += (_, _) => _onBackToHistory();
+        backToSectionBtn.Click += async (_, _) =>
+        {
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            if (owner != null)
+            {
+                var confirm = new ConfirmDialog(
+                    "Leave Session",
+                    "Save changes before returning to the section?",
+                    "Save & Leave",
+                    isDestructive: false);
+                if (await confirm.ShowDialogAsync(owner))
+                {
+                    await _viewModel.SaveAttendanceAsync();
+                }
+            }
+            _onBackToHistory();
+        };
         Grid.SetColumn(backToSectionBtn, 0);
         headerGrid.Children.Add(backToSectionBtn);
 
         _courseHeaderText = new TextBlock
         {
             Text = string.Empty,
-            FontSize = 18,
+            FontSize = 19,
             FontWeight = FontWeight.Bold,
             Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -198,13 +211,13 @@ public class SessionCardView : UserControl
             Background = new SolidColorBrush(Color.Parse("#2E7D32")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(6),
             Padding = new Thickness(16, 8),
             FontSize = 12
         };
-        saveCloseBtn.Click += async (_, _) => 
+        saveCloseBtn.Click += async (_, _) =>
         {
-            await _viewModel.SaveAttendanceAsync(); 
+            await _viewModel.SaveAttendanceAsync();
             _onSaveAndClose();
         };
         Grid.SetColumn(saveCloseBtn, 2);
@@ -218,8 +231,8 @@ public class SessionCardView : UserControl
         var tabsStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 24,
-            Margin = new Thickness(0, 10, 0, 0)
+            Spacing = 28,
+            Margin = new Thickness(0, 6, 0, 0)
         };
 
         _attendanceTabButton = new Button
@@ -230,7 +243,7 @@ public class SessionCardView : UserControl
             FontWeight = FontWeight.Bold,
             FontSize = 12,
             Padding = new Thickness(0, 0, 0, 6),
-            BorderThickness = new Thickness(0, 0, 0, 2),
+            BorderThickness = new Thickness(0, 0, 0, 2.5),
             BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"))
         };
         _attendanceTabButton.Click += (_, _) => SetActiveTab("Attendance");
@@ -239,11 +252,11 @@ public class SessionCardView : UserControl
         {
             Content = "GROUP MAKER",
             Background = Brushes.Transparent,
-            Foreground = Brushes.Gray,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             FontWeight = FontWeight.Bold,
             FontSize = 12,
             Padding = new Thickness(0, 0, 0, 6),
-            BorderThickness = new Thickness(0, 0, 0, 2),
+            BorderThickness = new Thickness(0, 0, 0, 2.5),
             BorderBrush = Brushes.Transparent
         };
         _randomToolsTabButton.Click += (_, _) => SetActiveTab("GroupMaker");
@@ -252,14 +265,14 @@ public class SessionCardView : UserControl
         {
             Content = "PICKER",
             Background = Brushes.Transparent,
-            Foreground = Brushes.Gray,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             FontWeight = FontWeight.Bold,
             FontSize = 12,
             Padding = new Thickness(0, 0, 0, 6),
-            BorderThickness = new Thickness(0, 0, 0, 2),
+            BorderThickness = new Thickness(0, 0, 0, 2.5),
             BorderBrush = Brushes.Transparent
         };
-        _pickerTabButton.Click += (_, _) => SetActiveTab("Picker"); 
+        _pickerTabButton.Click += (_, _) => SetActiveTab("Picker");
 
         tabsStack.Children.Add(_attendanceTabButton);
         tabsStack.Children.Add(_randomToolsTabButton);
@@ -273,16 +286,24 @@ public class SessionCardView : UserControl
         var actionGrid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto"),
-            Margin = new Thickness(0, 0, 0, 16)
+            Margin = new Thickness(0, 0, 0, 14)
         };
 
         var leftButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        
-        var markAllPresentBtn = CreateToolbarButton("All Present", "#3A3A3D");
-        markAllPresentBtn.Click += (_, _) => { _viewModel.SetAllAttendance(true); RefreshStudentList(); };
-        
-        var markAllAbsentBtn = CreateToolbarButton("All Absent", "#3A3A3D");
-        markAllAbsentBtn.Click += (_, _) => { _viewModel.SetAllAttendance(false); RefreshStudentList(); };
+
+        var markAllPresentBtn = CreateToolbarButton("All Present", "#323237");
+        markAllPresentBtn.Click += (_, _) =>
+        {
+            _viewModel.SetAllAttendance(true);
+            RefreshStudentList();
+        };
+
+        var markAllAbsentBtn = CreateToolbarButton("All Absent", "#323237");
+        markAllAbsentBtn.Click += (_, _) =>
+        {
+            _viewModel.SetAllAttendance(false);
+            RefreshStudentList();
+        };
 
         leftButtons.Children.Add(markAllPresentBtn);
         leftButtons.Children.Add(markAllAbsentBtn);
@@ -291,21 +312,20 @@ public class SessionCardView : UserControl
 
         _studentCountText = new TextBlock
         {
-            Foreground = Brushes.Gray,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 0, 16, 0),
+            Margin = new Thickness(0, 0, 14, 0),
             [!TextBlock.TextProperty] = new Binding(nameof(CourseViewModel.AttendanceList) + ".Count")
             {
                 StringFormat = "{0} students"
             }
         };
-
         Grid.SetColumn(_studentCountText, 1);
         actionGrid.Children.Add(_studentCountText);
 
-        var addStudentBtn = CreateToolbarButton("+ ADD STUDENT", "#3A3A3D");
+        var addStudentBtn = CreateToolbarButton("+ ADD STUDENT", "#323237");
         addStudentBtn.Click += async (_, _) => await OpenAddStudentDialogAsync();
         Grid.SetColumn(addStudentBtn, 2);
         actionGrid.Children.Add(addStudentBtn);
@@ -321,8 +341,8 @@ public class SessionCardView : UserControl
             Background = new SolidColorBrush(Color.Parse(hexColor)),
             Foreground = Brushes.White,
             FontWeight = FontWeight.SemiBold,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12, 6),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12, 7),
             FontSize = 12
         };
     }
@@ -341,11 +361,9 @@ public class SessionCardView : UserControl
         if (saved)
         {
             _viewModel.StatusMessage = $"Students updated for {selectedCourse.Code}";
-            
             await _viewModel.WaitForPendingLoadsAsync();
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
-            
             RefreshStudentList();
         }
     }
@@ -356,7 +374,7 @@ public class SessionCardView : UserControl
 
         _studentCardsList.ItemsSource = null;
         _studentCardsList.ItemsSource = _viewModel.AttendanceList;
-        
+
         if (_emptyRosterText != null)
         {
             _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
@@ -368,7 +386,7 @@ public class SessionCardView : UserControl
         var bodyContainer = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, *, Auto"),
-            Margin = new Thickness(24, 16)
+            Margin = new Thickness(28, 18)
         };
 
         Control actionBar = BuildAttendanceActionBar();
@@ -378,7 +396,7 @@ public class SessionCardView : UserControl
         _emptyRosterText = new TextBlock
         {
             Text = "No students in this class yet.",
-            Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
             FontSize = 14,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -414,14 +432,14 @@ public class SessionCardView : UserControl
         var footerGrid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Margin = new Thickness(0, 16, 0, 0)
+            Margin = new Thickness(0, 14, 0, 0)
         };
 
         var legendText = new TextBlock
         {
             Text = "P Present  ·  A Absent",
-            Foreground = Brushes.Gray,
-            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(legendText, 0);
@@ -433,13 +451,13 @@ public class SessionCardView : UserControl
             Background = new SolidColorBrush(Color.Parse("#2E7D32")),
             Foreground = Brushes.White,
             FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(6),
             Padding = new Thickness(20, 10),
             FontSize = 12
         };
-        saveBtn.Click += async (_, _) => 
+        saveBtn.Click += async (_, _) =>
         {
-            await _viewModel.SaveAttendanceAsync(); 
+            await _viewModel.SaveAttendanceAsync();
             _onSaveAndClose();
         };
         Grid.SetColumn(saveBtn, 1);
@@ -455,10 +473,10 @@ public class SessionCardView : UserControl
     {
         var cardBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(14, 10),
-            Margin = new Thickness(0, 0, 0, 4)
+            Background = new SolidColorBrush(Color.Parse("#26262B")),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16, 10),
+            Margin = new Thickness(0, 0, 0, 6)
         };
 
         var cardGrid = new Grid
@@ -470,7 +488,7 @@ public class SessionCardView : UserControl
         Grid.SetColumn(studentInfo, 0);
         cardGrid.Children.Add(studentInfo);
 
-        Control stateBadge = BuildAttendanceStateBox(item, cardBorder);
+        Control stateBadge = BuildAttendanceStateBox(item);
         Grid.SetColumn(stateBadge, 1);
         cardGrid.Children.Add(stateBadge);
 
@@ -486,27 +504,40 @@ public class SessionCardView : UserControl
     {
         var removeStudentButton = new Button
         {
-            Content = "⌧",
-            FontSize = 14,
-            Padding = new Thickness(8, 4),
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#FF4C4C")),
-            CornerRadius = new CornerRadius(4),
+            Content = "🗑",
+            Width = 32,
+            Height = 30,
+            FontSize = 13,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Color.Parse("#323237")),
+            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
+            CornerRadius = new CornerRadius(6),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 0, 0),
+            Margin = new Thickness(8, 0, 0, 0),
             [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
         };
 
         removeStudentButton.Click += async (_, e) =>
         {
             e.Handled = true;
-            
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            if (owner != null)
+            {
+                var confirm = new ConfirmDialog(
+                    "Remove Student",
+                    $"Remove {item.DisplayName} from this session?",
+                    "Remove",
+                    isDestructive: true);
+                if (!await confirm.ShowDialogAsync(owner))
+                    return;
+            }
+
             await _viewModel.RemoveStudentAsync(item.Student);
-            
             await _viewModel.WaitForPendingLoadsAsync();
             await _viewModel.LoadAttendanceAsync();
             await _viewModel.WaitForPendingLoadsAsync();
-            
             RefreshStudentList();
         };
 
@@ -515,29 +546,21 @@ public class SessionCardView : UserControl
 
     private static Control BuildStudentInfoBlock(AttendanceItemViewModel item)
     {
-        var studentInfoStack = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 2
-        };
-
-        studentInfoStack.Children.Add(new TextBlock
+        return new TextBlock
         {
             Text = item.DisplayName,
-            FontSize = 13,
-            Foreground = Brushes.White
-        });
-
-        return studentInfoStack;
+            FontSize = 13.5,
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center
+        };
     }
 
-    private Control BuildAttendanceStateBox(AttendanceItemViewModel item, Border cardBorder)
+    private static Control BuildAttendanceStateBox(AttendanceItemViewModel item)
     {
         var stateStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 4,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -546,14 +569,14 @@ public class SessionCardView : UserControl
             return new Button
             {
                 Content = label,
-                Width = 28,
-                Height = 28,
+                Width = 32,
+                Height = 30,
                 Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
-                FontSize = 11,
+                CornerRadius = new CornerRadius(6),
+                FontSize = 12,
                 FontWeight = FontWeight.Bold,
                 Foreground = Brushes.White,
-                Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+                Background = new SolidColorBrush(Color.Parse("#323237")),
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center
             };
@@ -567,19 +590,30 @@ public class SessionCardView : UserControl
             if (item.IsPresent)
             {
                 pBtn.Background = new SolidColorBrush(Color.Parse("#2E7D32"));
-                aBtn.Background = new SolidColorBrush(Color.Parse("#3A3A3D"));
+                aBtn.Background = new SolidColorBrush(Color.Parse("#323237"));
             }
             else
             {
-                pBtn.Background = new SolidColorBrush(Color.Parse("#3A3A3D"));
+                pBtn.Background = new SolidColorBrush(Color.Parse("#323237"));
                 aBtn.Background = new SolidColorBrush(Color.Parse("#C62828"));
             }
         }
 
         UpdateVisuals();
 
-        pBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = true; UpdateVisuals(); RefreshStudentList(); };
-        aBtn.Click += (_, e) => { e.Handled = true; item.IsPresent = false; UpdateVisuals(); RefreshStudentList(); };
+        // Update visuals in place without resetting ListBox scroll position
+        pBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            item.IsPresent = true;
+            UpdateVisuals();
+        };
+        aBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            item.IsPresent = false;
+            UpdateVisuals();
+        };
 
         stateStack.Children.Add(pBtn);
         stateStack.Children.Add(aBtn);

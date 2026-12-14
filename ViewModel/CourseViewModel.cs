@@ -188,7 +188,7 @@ public class CourseViewModel : INotifyPropertyChanged
         _attendance.PropertyChanged += OnAttendanceDraftPropertyChanged;
     }
 
-    /// <summary>Loads all saved courses from storage into the Courses collection.</summary>
+    /// Loads all saved courses from storage into the Courses collection
     public async Task LoadCoursesAsync()
     {
         try
@@ -202,7 +202,7 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Validates and persists a new course using NewCourseCode and NewCourseName.</summary>
+    /// Validates and persists a new course using NewCourseCode and NewCourseName
     public async Task AddCourseAsync()
     {
         if (string.IsNullOrWhiteSpace(NewCourseCode) || string.IsNullOrWhiteSpace(NewCourseName))
@@ -562,9 +562,9 @@ public class CourseViewModel : INotifyPropertyChanged
     /// <summary>Deletes the currently loaded historical attendance session from storage.</summary>
     public async Task DeleteAttendanceSessionAsync()
     {
-        if (SelectedCourse is not { } course || SelectedSession is not { } session)
+        if (SelectedCourse is not { } course || SelectedSession is not { } session) 
         {
-            StatusMessage = "No saved session selected";
+            StatusMessage = "Please save the selected session before deleting it";
             return;
         }
 
@@ -650,7 +650,6 @@ public class CourseViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Clears all stored activity logs for the currently selected course.</summary>
     public async Task ClearActivityLogsAsync()
     {
         if (SelectedCourse is not { } course || _activityLogRepository is null)
