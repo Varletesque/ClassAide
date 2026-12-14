@@ -36,7 +36,7 @@ public class SessionView : UserControl
     private bool _isRefreshing;
     private readonly List<Session> _localDraftSessions = new();
 
-    public SessionView(CourseViewModel viewModel)
+    public SessionView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;

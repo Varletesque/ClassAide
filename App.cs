@@ -27,7 +27,7 @@ class App : Application
             string schemaPath = Path.Combine(AppContext.BaseDirectory, "classaide_schema.sql");
             string connString = $"Data Source={dbPath};Foreign Keys=True";
 
-            var vm = new CourseViewModel(
+            var vm = new ClassViewModel(
                 new CourseRepository(connString),
                 new StudentRepository(connString),
                 new GroupRepository(connString),
@@ -45,7 +45,7 @@ class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static async Task InitializeDatabaseAsync(string conn, string schemaPath, CourseViewModel vm)
+    private static async Task InitializeDatabaseAsync(string conn, string schemaPath, ClassViewModel vm)
     {
         try
         {

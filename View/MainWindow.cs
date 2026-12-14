@@ -6,7 +6,7 @@ namespace ClassAideApp.View;
 
 public class MainWindow : Window
 {
-    public MainWindow(CourseViewModel viewModel)
+    public MainWindow(ClassViewModel viewModel)
     {
         DataContext = viewModel;
         Title = "ClassAide";

@@ -19,13 +19,13 @@ namespace ClassAideApp.View;
 
 public class CourseListView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private ListBox _courseList = null!;
     private TextBox _searchBox = null!;
 
     public event Action<Course>? CourseSelected;
 
-    public CourseListView(CourseViewModel viewModel)
+    public CourseListView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
