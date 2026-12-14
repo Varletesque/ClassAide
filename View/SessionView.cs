@@ -20,7 +20,7 @@ namespace ClassAideApp.View;
 
 public class SessionView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private readonly StatusBanner _statusBanner;
     private CancellationTokenSource? _statusCts;
 
@@ -111,7 +111,7 @@ public class SessionView : UserControl
         return shellGrid;
     }
 
-    private void BindStatusMessage(CourseViewModel viewModel)
+    private void BindStatusMessage(ClassViewModel viewModel)
     {
         ApplyStatus(viewModel.StatusMessage);
 
@@ -183,15 +183,15 @@ public class SessionView : UserControl
 
     private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedCourse))
+        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
         {
             _localDraftSessions.Clear();
             await _viewModel.WaitForPendingLoadsAsync();
             Dispatcher.UIThread.Post(UpdateActiveView);
         }
-        else if (e.PropertyName == nameof(CourseViewModel.AttendanceList)
-                 || e.PropertyName == nameof(CourseViewModel.Groups)
-                 || e.PropertyName == nameof(CourseViewModel.ActivityLogs))
+        else if (e.PropertyName == nameof(ClassViewModel.AttendanceList)
+                 || e.PropertyName == nameof(ClassViewModel.Groups)
+                 || e.PropertyName == nameof(ClassViewModel.ActivityLogs))
         {
             Dispatcher.UIThread.Post(() =>
             {

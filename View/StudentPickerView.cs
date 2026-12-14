@@ -16,7 +16,7 @@ public class StudentPickerView : UserControl
 {
     private readonly record struct RecentPickEntry(Student Student, int Points, DateTime PickedAt);
 
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private readonly Random _rng = new();
 
     private StackPanel _recentPicksPanel = null!;
@@ -32,7 +32,7 @@ public class StudentPickerView : UserControl
     private readonly List<RecentPickEntry> _recentPicks = new();
     private readonly Dictionary<int, int> _studentPoints = new();
 
-    public StudentPickerView(CourseViewModel viewModel)
+    public StudentPickerView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
@@ -48,7 +48,7 @@ public class StudentPickerView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(CourseViewModel.SelectedDate) or nameof(CourseViewModel.SelectedCourse))
+        if (e.PropertyName is nameof(ClassViewModel.SelectedDate) or nameof(ClassViewModel.SelectedCourse))
         {
             Dispatcher.UIThread.Post(() =>
             {
@@ -201,7 +201,7 @@ public class StudentPickerView : UserControl
             FontSize = 12,
             IsEnabled = false
         };
-        _confirmBtn.Click += (_, _) => ConfirmAndAwardPoints();
+        _confirmBtn.Click += async (_, _) => await ConfirmAndAwardPointsAsync();
 
         buttonsRow.Children.Add(pickBtn);
         buttonsRow.Children.Add(_confirmBtn);
@@ -279,22 +279,35 @@ public class StudentPickerView : UserControl
         _confirmBtn.IsEnabled = true;
     }
 
-    private void ConfirmAndAwardPoints()
+    private async System.Threading.Tasks.Task ConfirmAndAwardPointsAsync()
     {
         if (_currentlyPickedStudent == null) return;
 
+        var pickedStudent = _currentlyPickedStudent;
         int pointsToAward = (int)(_pointsInput.Value ?? 1);
 
-        _studentPoints[_currentlyPickedStudent.ID] =
-            (_studentPoints.TryGetValue(_currentlyPickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
+        _studentPoints[pickedStudent.ID] =
+            (_studentPoints.TryGetValue(pickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
 
-        _recentPicks.RemoveAll(p => p.Student.ID == _currentlyPickedStudent.ID);
-        _recentPicks.Insert(0, new RecentPickEntry(_currentlyPickedStudent, pointsToAward, DateTime.Now));
+        _recentPicks.RemoveAll(p => p.Student.ID == pickedStudent.ID);
+        _recentPicks.Insert(0, new RecentPickEntry(pickedStudent, pointsToAward, DateTime.Now));
 
         if (_recentPicks.Count > 10)
         {
             _recentPicks.RemoveAt(10);
         }
+
+        if (_viewModel.SelectedCourse is { } course)
+        {
+            string date = string.IsNullOrWhiteSpace(_viewModel.SelectedDate)
+                ? DateTime.Today.ToString("yyyy-MM-dd")
+                : _viewModel.SelectedDate.Trim();
+
+            string summary = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
+            await _viewModel.History.RecordAsync(course.ID, date, "Recitation", summary);
+        }
+
+        _viewModel.StatusMessage = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
 
         ResetPickerState();
         RefreshRecentPicks();

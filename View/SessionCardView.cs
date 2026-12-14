@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -22,14 +20,14 @@ namespace ClassAideApp.View;
 
 public class SessionCardView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private readonly Action _onBackToHistory;
     private readonly Action _onSaveAndClose;
 
     private Control _attendanceBodyView = null!;
     private GroupMakerView _groupMakerView = null!;
     private StudentPickerView _pickerView = null!;
-    private Control _logsBodyView = null!;
+    private SessionLogsView _logsBodyView = null!;
     private ContentControl _bodyHost = null!;
 
     private TextBlock _courseHeaderText = null!;
@@ -40,10 +38,8 @@ public class SessionCardView : UserControl
     private ListBox _studentCardsList = null!;
     private TextBlock _emptyRosterText = null!;
     private TextBlock _studentCountText = null!;
-    private StackPanel _logsListPanel = null!;
-    private TextBlock _emptyLogsText = null!;
 
-    public SessionCardView(CourseViewModel viewModel, Action onBackToHistory, Action onSaveAndClose)
+    public SessionCardView(ClassViewModel viewModel, Action onBackToHistory, Action onSaveAndClose)
     {
         _viewModel = viewModel;
         _onBackToHistory = onBackToHistory;
@@ -54,51 +50,40 @@ public class SessionCardView : UserControl
         _attendanceBodyView = BuildAttendanceBody();
         _groupMakerView = new GroupMakerView(_viewModel);
         _pickerView = new StudentPickerView(_viewModel);
-        _logsBodyView = BuildLogsBody();
+        _logsBodyView = new SessionLogsView(_viewModel);
 
         Content = BuildMainLayout();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.ActivityLogs.CollectionChanged += OnActivityLogsCollectionChanged;
         this.DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            _viewModel.ActivityLogs.CollectionChanged -= OnActivityLogsCollectionChanged;
         };
 
         UpdateHeaderDate();
-        RefreshLogsList();
+        _logsBodyView.RefreshLogs();
         SetActiveTab("Attendance");
     }
 
     public void ForceUpdateDate()
     {
         UpdateHeaderDate();
-        RefreshLogsList();
-    }
-
-    private void OnActivityLogsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        Dispatcher.UIThread.Post(RefreshLogsList);
+        _logsBodyView.RefreshLogs();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedDate))
+        if (e.PropertyName == nameof(ClassViewModel.SelectedDate))
         {
             Dispatcher.UIThread.Post(() =>
             {
                 UpdateHeaderDate();
-                RefreshLogsList();
+                _logsBodyView.RefreshLogs();
             });
         }
-        else if (e.PropertyName == nameof(CourseViewModel.AttendanceList))
+        else if (e.PropertyName == nameof(ClassViewModel.AttendanceList))
         {
             Dispatcher.UIThread.Post(RefreshStudentList);
-        }
-        else if (e.PropertyName == nameof(CourseViewModel.ActivityLogs))
-        {
-            Dispatcher.UIThread.Post(RefreshLogsList);
         }
     }
 
@@ -155,7 +140,7 @@ public class SessionCardView : UserControl
         }
         else if (tabName == "Logs")
         {
-            RefreshLogsList();
+            _logsBodyView.RefreshLogs();
             _bodyHost.Content = _logsBodyView;
             _logsTabButton.Foreground = Brushes.White;
             _logsTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
@@ -360,7 +345,7 @@ public class SessionCardView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 0, 14, 0),
-            [!TextBlock.TextProperty] = new Binding(nameof(CourseViewModel.AttendanceList) + ".Count")
+            [!TextBlock.TextProperty] = new Binding(nameof(ClassViewModel.AttendanceList) + ".Count")
             {
                 StringFormat = "{0} students"
             }
@@ -377,50 +362,50 @@ public class SessionCardView : UserControl
     }
 
     private async Task ExportAttendanceCsvAsync()
-{
-    var owner = TopLevel.GetTopLevel(this) as Window;
-    var course = _viewModel.SelectedCourse;
-    if (owner is null || course is null) return;
-
-    try
     {
-        string sessionDate = _viewModel.SelectedDate ?? string.Empty;
-        string defaultFileName = CsvAttendanceExporter.BuildDefaultFileName(course, sessionDate);
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        var course = _viewModel.SelectedCourse;
+        if (owner is null || course is null) return;
 
-        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "Export Attendance CSV",
-            SuggestedFileName = defaultFileName,
-            DefaultExtension = "csv",
-            FileTypeChoices = new[]
+            string sessionDate = _viewModel.SelectedDate ?? string.Empty;
+            string defaultFileName = CsvAttendanceExporter.BuildDefaultFileName(course, sessionDate);
+
+            var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                new FilePickerFileType("CSV Files")
+                Title = "Export Attendance CSV",
+                SuggestedFileName = defaultFileName,
+                DefaultExtension = "csv",
+                FileTypeChoices = new[]
                 {
-                    Patterns = new[] { "*.csv" }
+                    new FilePickerFileType("CSV Files")
+                    {
+                        Patterns = new[] { "*.csv" }
+                    }
                 }
-            }
-        });
+            });
 
-        if (file is null) return;
+            if (file is null) return;
 
-        string targetPath = file.TryGetLocalPath() ?? file.Path.LocalPath;
-        var records = _viewModel.AttendanceList
-            .Select(item => new StudentAttendance(item.Student, item.IsPresent))
-            .ToList();
+            string targetPath = file.TryGetLocalPath() ?? file.Path.LocalPath;
+            var records = _viewModel.AttendanceList
+                .Select(item => new StudentAttendance(item.Student, item.IsPresent))
+                .ToList();
 
-        await CsvAttendanceExporter.ExportToFileAsync(
-            targetPath,
-            course,
-            sessionDate,
-            records);
+            await CsvAttendanceExporter.ExportToFileAsync(
+                targetPath,
+                course,
+                sessionDate,
+                records);
 
-        _viewModel.StatusMessage = $"Exported attendance CSV to {targetPath}";
+            _viewModel.StatusMessage = $"Exported attendance CSV to {targetPath}";
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusMessage = $"CSV export failed: {ex.Message}";
+        }
     }
-    catch (Exception ex)
-    {
-        _viewModel.StatusMessage = $"CSV export failed: {ex.Message}";
-    }
-}
 
     private static Button CreateToolbarButton(string label, string hexColor)
     {
@@ -532,212 +517,6 @@ public class SessionCardView : UserControl
         return bodyContainer;
     }
 
-    private Control BuildLogsBody()
-    {
-        var rootGrid = new Grid
-        {
-            RowDefinitions = new RowDefinitions("Auto, *"),
-            Margin = new Thickness(28, 18)
-        };
-
-        var headerGrid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Margin = new Thickness(0, 0, 0, 14)
-        };
-
-        headerGrid.Children.Add(new TextBlock
-        {
-            Text = "Activity History",
-            FontSize = 16,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-
-        var clearBtn = CreateToolbarButton("Clear History", "#323237");
-        clearBtn.Click += async (_, _) =>
-        {
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
-            {
-                var confirm = new ConfirmDialog(
-                    "Clear Activity History",
-                    "Clear all recorded activity logs for this course?",
-                    "Clear History",
-                    isDestructive: true);
-                if (!await confirm.ShowDialogAsync(owner))
-                    return;
-            }
-
-            await ClearActivityLogsAsync();
-        };
-        Grid.SetColumn(clearBtn, 1);
-        headerGrid.Children.Add(clearBtn);
-
-        Grid.SetRow(headerGrid, 0);
-        rootGrid.Children.Add(headerGrid);
-
-        var contentHost = new Grid();
-
-        _emptyLogsText = new TextBlock
-        {
-            Text = "No activity recorded yet.",
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            FontSize = 13.5,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsVisible = false
-        };
-        contentHost.Children.Add(_emptyLogsText);
-
-        _logsListPanel = new StackPanel
-        {
-            Spacing = 8
-        };
-
-        var scrollViewer = new ScrollViewer
-        {
-            Content = _logsListPanel,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
-        contentHost.Children.Add(scrollViewer);
-
-        Grid.SetRow(contentHost, 1);
-        rootGrid.Children.Add(contentHost);
-
-        return rootGrid;
-    }
-
-    private void RefreshLogsList()
-    {
-        if (_logsListPanel == null) return;
-
-        _logsListPanel.Children.Clear();
-
-        var logs = _viewModel.ActivityLogs?
-            .Where(l => string.IsNullOrWhiteSpace(_viewModel.SelectedDate) || l.Date == _viewModel.SelectedDate)
-            .ToList() ?? new System.Collections.Generic.List<ActivityLog>();
-
-        if (_emptyLogsText != null)
-        {
-            _emptyLogsText.IsVisible = logs.Count == 0;
-        }
-
-        foreach (var log in logs)
-        {
-            _logsListPanel.Children.Add(BuildLogCard(log));
-        }
-    }
-
-    private static Control BuildLogCard(ActivityLog log)
-    {
-        string typeTag = (log.ActivityType ?? "ACTIVITY").ToUpperInvariant();
-        string description = GetLogDescription(log);
-        string timestamp = GetLogTimestamp(log);
-
-        var cardBorder = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16, 12)
-        };
-
-        var rowGrid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto")
-        };
-
-        var leftStack = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        leftStack.Children.Add(new TextBlock
-        {
-            Text = $"[{typeTag}]",
-            Foreground = new SolidColorBrush(Color.Parse("#4ADE80")),
-            FontWeight = FontWeight.Bold,
-            FontSize = 12.5,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-
-        leftStack.Children.Add(new TextBlock
-        {
-            Text = description,
-            Foreground = Brushes.White,
-            FontSize = 13,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-
-        Grid.SetColumn(leftStack, 0);
-        rowGrid.Children.Add(leftStack);
-
-        var timeBlock = new TextBlock
-        {
-            Text = timestamp,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(timeBlock, 1);
-        rowGrid.Children.Add(timeBlock);
-
-        cardBorder.Child = rowGrid;
-        return cardBorder;
-    }
-
-    private static string GetLogDescription(ActivityLog log)
-    {
-        foreach (var propName in new[] { "Description", "Details", "Message", "Summary" })
-        {
-            var prop = log.GetType().GetProperty(propName, BindingFlags.Public | BindingFlags.Instance);
-            if (prop?.GetValue(log) is string val && !string.IsNullOrWhiteSpace(val))
-                return val;
-        }
-        return log.ToString() ?? string.Empty;
-    }
-
-    private static string GetLogTimestamp(ActivityLog log)
-    {
-        foreach (var propName in new[] { "Timestamp", "Time", "CreatedAt", "LoggedAt" })
-        {
-            var prop = log.GetType().GetProperty(propName, BindingFlags.Public | BindingFlags.Instance);
-            var raw = prop?.GetValue(log);
-            if (raw is DateTime dt)
-                return dt.ToString("hh:mm tt");
-            if (raw is string str && !string.IsNullOrWhiteSpace(str))
-                return str;
-        }
-        return log.Date ?? string.Empty;
-    }
-
-    private async Task ClearActivityLogsAsync()
-    {
-        var clearMethod = _viewModel.GetType().GetMethod("ClearActivityLogsAsync", BindingFlags.Public | BindingFlags.Instance)
-                          ?? _viewModel.GetType().GetMethod("ClearLogsAsync", BindingFlags.Public | BindingFlags.Instance);
-
-        if (clearMethod != null)
-        {
-            var result = clearMethod.Invoke(_viewModel, null);
-            if (result is Task task)
-            {
-                await task;
-            }
-        }
-        else
-        {
-            _viewModel.ActivityLogs.Clear();
-        }
-
-        _viewModel.StatusMessage = "Activity history cleared";
-        RefreshLogsList();
-    }
-
     private Control BuildStudentCard(AttendanceItemViewModel item)
     {
         var cardBorder = new Border
@@ -784,7 +563,7 @@ public class SessionCardView : UserControl
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
-            [!Button.IsEnabledProperty] = new Binding(nameof(CourseViewModel.CanRemoveStudents))
+            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
         };
 
         removeStudentButton.Click += async (_, e) =>

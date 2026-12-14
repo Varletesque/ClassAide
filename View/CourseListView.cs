@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -9,7 +8,6 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using ClassAideApp.Model;
@@ -43,7 +41,7 @@ public class CourseListView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.SelectedCourse))
+        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
         {
             Dispatcher.UIThread.Post(ApplyCourseFilter);
         }
@@ -157,69 +155,6 @@ public class CourseListView : UserControl
         catch (Exception ex)
         {
             _viewModel.StatusMessage = $"Could not add course: {ex.Message}";
-        }
-    }
-
-    private async Task ImportRosterCsvAsync()
-    {
-        var parentWindow = TopLevel.GetTopLevel(this) as Window;
-        if (parentWindow is null) return;
-
-        var files = await parentWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Import Student Roster (.csv or .txt)",
-            AllowMultiple = false,
-            FileTypeFilter = new[]
-            {
-                new FilePickerFileType("Roster Files") { Patterns = new[] { "*.csv", "*.txt" } }
-            }
-        });
-
-        var file = files.FirstOrDefault();
-        if (file is null) return;
-
-        try
-        {
-            var dialog = new AddCourseDialog();
-            var courseInfo = await dialog.ShowDialogAsync(parentWindow);
-            if (courseInfo is null) return;
-
-            _viewModel.NewCourseCode = courseInfo.Code;
-            _viewModel.NewCourseName = courseInfo.Name;
-            await _viewModel.AddCourseAsync();
-
-            var createdCourse = _viewModel.Courses.FirstOrDefault(c =>
-                string.Equals(c.Code, courseInfo.Code, StringComparison.OrdinalIgnoreCase)) ?? _viewModel.SelectedCourse;
-
-            if (createdCourse is null) return;
-
-            _viewModel.SelectedCourse = createdCourse;
-            await _viewModel.WaitForPendingLoadsAsync();
-
-            await using var stream = await file.OpenReadAsync();
-            using var reader = new StreamReader(stream);
-            int addedCount = 0;
-
-            while (await reader.ReadLineAsync() is { } line)
-            {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                var parts = line.Split(',').Select(p => p.Trim()).ToArray();
-                if (parts.Length < 2) continue;
-
-                _viewModel.NewStudentNumber = parts[0];
-                _viewModel.NewLastName = parts[1];
-                _viewModel.NewFirstName = parts.Length > 2 ? parts[2] : string.Empty;
-                _viewModel.NewMiddleName = parts.Length > 3 ? parts[3] : string.Empty;
-
-                await _viewModel.AddStudentAsync();
-                addedCount++;
-            }
-
-            _viewModel.StatusMessage = $"Imported {addedCount} student(s) into {createdCourse.Code}";
-        }
-        catch (Exception ex)
-        {
-            _viewModel.StatusMessage = $"Import failed: {ex.Message}";
         }
     }
 

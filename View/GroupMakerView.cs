@@ -18,10 +18,10 @@ namespace ClassAideApp.View;
 
 public class GroupMakerView : UserControl
 {
-    private readonly CourseViewModel _viewModel;
+    private readonly ClassViewModel _viewModel;
     private WrapPanel _groupsPanel = null!;
 
-    public GroupMakerView(CourseViewModel viewModel)
+    public GroupMakerView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
@@ -42,7 +42,7 @@ public class GroupMakerView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CourseViewModel.Groups))
+        if (e.PropertyName == nameof(ClassViewModel.Groups))
         {
             RefreshGroups();
         }
@@ -84,7 +84,7 @@ public class GroupMakerView : UserControl
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8, 6),
             VerticalAlignment = VerticalAlignment.Center,
-            [!TextBox.TextProperty] = new Binding(nameof(CourseViewModel.GroupSize))
+            [!TextBox.TextProperty] = new Binding(nameof(ClassViewModel.GroupSize))
             {
                 Mode = BindingMode.TwoWay
             }
