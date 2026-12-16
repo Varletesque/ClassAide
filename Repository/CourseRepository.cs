@@ -13,8 +13,7 @@ public class CourseRepository : ICourseRepository
     public List<Course> GetAllCourses()
     {
         var courses = new List<Course>();
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("SELECT id, code, name FROM courses;", conn);
         using var reader = cmd.ExecuteReader();
@@ -37,8 +36,7 @@ public class CourseRepository : ICourseRepository
 
     public Course AddCourse(Course course)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             INSERT INTO courses (code, name)
@@ -54,8 +52,7 @@ public class CourseRepository : ICourseRepository
 
     public bool DeleteCourse(int courseId)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("DELETE FROM courses WHERE id = $id;", conn);
         cmd.Parameters.AddWithValue("$id", courseId);
