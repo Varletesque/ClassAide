@@ -1,6 +1,7 @@
 using Avalonia.Controls;
-using Avalonia.Media;
 using ClassAideApp.ViewModel;
+
+namespace ClassAideApp.View;
 
 public class MainWindow : Window
 {
@@ -9,14 +10,18 @@ public class MainWindow : Window
         DataContext = viewModel;
         Title = "ClassAide";
         Width = 1280;
-        Height = 720;
+        Height = 760;
         MinWidth = 1040;
-        MinHeight = 600;
-        Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
+        MinHeight = 620;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = AppTheme.Brush(AppTheme.Canvas);
+
+        // Hover and pressed feedback for every button that uses a AppTheme class.
+        Styles.Add(AppTheme.Create());
 
         var rootGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("360,*")
+            ColumnDefinitions = new ColumnDefinitions("320,*")
         };
 
         var courseListView = new CourseListView(viewModel);

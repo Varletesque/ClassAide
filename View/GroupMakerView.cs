@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using ClassAideApp.Model;
+using ClassAideApp.ViewModel;
+
+namespace ClassAideApp.View;
+
+public class GroupMakerView : UserControl
+{
+    private readonly ClassViewModel _viewModel;
+    private WrapPanel _groupsPanel = null!;
+
+    public GroupMakerView(ClassViewModel viewModel)
+    {
+        _viewModel = viewModel;
+        DataContext = _viewModel;
+
+        Content = BuildLayout();
+
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Groups.CollectionChanged += OnGroupsCollectionChanged;
+
+        this.DetachedFromVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Groups.CollectionChanged -= OnGroupsCollectionChanged;
+        };
+
+        RefreshGroups();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClassViewModel.Groups))
+        {
+            RefreshGroups();
+        }
+    }
+
+    private void OnGroupsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        RefreshGroups();
+    }
+
+    private Control BuildLayout()
+    {
+        var rootGrid = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto, *"),
+            Margin = new Thickness(28, 18)
+        };
+
+        var topBar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 16)
+        };
+
+        var sizeLabel = new TextBlock
+        {
+            Text = "Group size",
+            Foreground = AppTheme.Brush(AppTheme.InkSoft),
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.SemiBold,
+            FontSize = 13
+        };
+
+        // NumericUpDown keeps the value a valid whole number, unlike a free-text box bound to an int.
+        var sizeInput = new NumericUpDown
+        {
+            Width = 110,
+            Minimum = 1,
+            Maximum = 50,
+            Increment = 1,
+            FormatString = "0",
+            Value = Math.Max(1, _viewModel.GroupSize),
+            Background = AppTheme.Brush(AppTheme.Field),
+            Foreground = AppTheme.Brush(AppTheme.Ink),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        sizeInput.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue is { } v) _viewModel.GroupSize = (int)v;
+        };
+
+        var generateBtn = AppTheme.Btn("Generate Groups", "primary");
+        generateBtn.Click += (_, _) => _viewModel.GenerateGroups();
+
+        var clearBtn = AppTheme.Btn("Clear");
+        clearBtn.Click += (_, _) =>
+        {
+            _viewModel.Groups.Clear();
+            _viewModel.StatusMessage = "Cleared generated groups";
+        };
+
+        topBar.Children.Add(sizeLabel);
+        topBar.Children.Add(sizeInput);
+        topBar.Children.Add(generateBtn);
+        topBar.Children.Add(clearBtn);
+
+        Grid.SetRow(topBar, 0);
+        rootGrid.Children.Add(topBar);
+
+        _groupsPanel = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal
+        };
+
+        var scrollViewer = new ScrollViewer
+        {
+            Content = _groupsPanel,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        Grid.SetRow(scrollViewer, 1);
+        rootGrid.Children.Add(scrollViewer);
+
+        return rootGrid;
+    }
+
+    private void RefreshGroups()
+    {
+        if (_groupsPanel == null) return;
+
+        _groupsPanel.Children.Clear();
+
+        foreach (var group in _viewModel.Groups)
+        {
+            _groupsPanel.Children.Add(BuildGroupCard(group));
+        }
+    }
+
+    private Control BuildGroupCard(StudentGroup group)
+    {
+        var groupBorder = new Border
+        {
+            Background = AppTheme.Brush("#26262B"),
+            BorderBrush = AppTheme.Brush("#323238"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 0, 14, 14),
+            MinWidth = 240,
+            MaxWidth = 340,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+
+        var stack = new StackPanel { Spacing = 10 };
+
+        string title = string.IsNullOrWhiteSpace(group.DisplayName)
+            ? "Group"
+            : group.DisplayName;
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = title.ToUpperInvariant(),
+            FontWeight = FontWeight.Bold,
+            FontSize = 12,
+            Foreground = AppTheme.Brush(AppTheme.AccentInk)
+        });
+
+        stack.Children.Add(new Border
+        {
+            Height = 1,
+            Background = AppTheme.Brush("#323238"),
+            Margin = new Thickness(0, 2)
+        });
+
+        var membersStack = new StackPanel { Spacing = 6 };
+        var members = group.GroupMembers ?? ImmutableList<Student>.Empty;
+
+        foreach (var member in members)
+        {
+            membersStack.Children.Add(new TextBlock
+            {
+                Text = member.ToString(),
+                FontSize = 13,
+                Foreground = AppTheme.Brush(AppTheme.Ink)
+            });
+        }
+
+        if (members.Count == 0)
+        {
+            membersStack.Children.Add(new TextBlock
+            {
+                Text = "No members",
+                FontSize = 13,
+                Foreground = AppTheme.Brush("#9CA3AF")
+            });
+        }
+
+        stack.Children.Add(membersStack);
+        groupBorder.Child = stack;
+
+        return groupBorder;
+    }
+}

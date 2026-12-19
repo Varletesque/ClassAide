@@ -2,752 +2,625 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
-using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
+using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
+
+namespace ClassAideApp.View;
 
 public class SessionView : UserControl
 {
     private readonly ClassViewModel _viewModel;
+    private readonly StatusBanner _statusBanner;
+    private CancellationTokenSource? _statusCts;
 
+    private ContentControl _workspaceHost = null!;
     private Control _emptyStateView = null!;
-    private Control _activeCourseView = null!;
+    private Control _sessionHistoryView = null!;
+    private SessionCardView _sessionCardView = null!;
 
-    private TextBlock _courseHeaderText = null!;
-    private TextBox _studentSearchBox = null!;
-    private Button _attendanceTabButton = null!;
-    private Button _randomToolsTabButton = null!;
+    private TextBlock _historyCourseCodeText = null!;
+    private TextBlock _historyCourseNameText = null!;
+    private TextBlock _historyStatsText = null!;
+    private TextBlock _emptySessionsText = null!;
+    private WrapPanel _sessionListPanel = null!;
 
-    private Control _attendanceBodyView = null!;
-    private Control _randomToolsBodyView = null!;
-    private ContentControl _bodyHost = null!;
-
-    private ListBox _studentCardsList = null!;
-    private TextBlock _emptyRosterText = null!;
-
-    private bool _showingRandomTools;
+    private bool _isRefreshing;
+    private readonly List<Session> _localDraftSessions = new();
 
     public SessionView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
         DataContext = _viewModel;
 
+        _statusBanner = new StatusBanner();
         _emptyStateView = BuildEmptyState();
-        _activeCourseView = BuildMainLayout();
+        _sessionCardView = new SessionCardView(
+            _viewModel,
+            onBackToHistory: () =>
+            {
+                _workspaceHost.Content = _sessionHistoryView;
+                _isRefreshing = false;
+                RefreshSessionHistory();
+            },
+            onSaveAndClose: async () =>
+            {
+                await _viewModel.WaitForPendingLoadsAsync();
+                _localDraftSessions.Clear();
+
+                await _viewModel.LoadSessionsAsync();
+                await _viewModel.WaitForPendingLoadsAsync();
+
+                _workspaceHost.Content = _sessionHistoryView;
+                _isRefreshing = false;
+                RefreshSessionHistory();
+            });
+
+        _sessionHistoryView = BuildSessionHistoryView();
+        Content = BuildRootShell();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Sessions.CollectionChanged += OnSessionsCollectionChanged;
 
-        // ReadOnlyObservableCollection exposes CollectionChanged via INotifyCollectionChanged
-        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnAttendanceListChanged;
-
+        BindStatusMessage(_viewModel);
         UpdateActiveView();
+
+        this.DetachedFromVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged -= OnStatusPropertyChanged;
+            _viewModel.Sessions.CollectionChanged -= OnSessionsCollectionChanged;
+            RemoveHandler(InputElement.PointerPressedEvent, OnAnyPointerPressed);
+            _statusCts?.Cancel();
+            _statusCts?.Dispose();
+        };
     }
 
-    // view state switching
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private Control BuildRootShell()
     {
-        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
+        var shellGrid = new Grid
         {
-            _studentSearchBox.Text = string.Empty;
-            SetActiveTab(showRandomTools: false);
-            UpdateActiveView();
+            RowDefinitions = new RowDefinitions("*, Auto"),
+            Background = AppTheme.Brush("#18181B")
+        };
+
+        _workspaceHost = new ContentControl
+        {
+            Content = _emptyStateView
+        };
+        Grid.SetRow(_workspaceHost, 0);
+        shellGrid.Children.Add(_workspaceHost);
+
+        var statusBar = new Border
+        {
+            Background = AppTheme.Brush("#111113"),
+            BorderBrush = AppTheme.Brush("#27272A"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(28, 8),
+            Child = _statusBanner
+        };
+        Grid.SetRow(statusBar, 1);
+        shellGrid.Children.Add(statusBar);
+
+        return shellGrid;
+    }
+
+    private void BindStatusMessage(ClassViewModel viewModel)
+    {
+        ApplyStatus(viewModel.StatusMessage);
+
+        AddHandler(InputElement.PointerPressedEvent, OnAnyPointerPressed, handledEventsToo: true);
+        viewModel.PropertyChanged += OnStatusPropertyChanged;
+    }
+
+    private void OnAnyPointerPressed(object? sender, PointerPressedEventArgs e) => ResetStatusToReady();
+
+    private void OnStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClassViewModel.StatusMessage))
+            Dispatcher.UIThread.Post(() => ApplyStatus(_viewModel.StatusMessage));
+    }
+
+    private async void ApplyStatus(string? message)
+    {
+        _statusCts?.Cancel();
+        _statusCts?.Dispose();
+        _statusCts = null;
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            ResetStatusToReady();
+            return;
+        }
+
+        _statusBanner.Opacity = 1.0;
+        _statusBanner.SetStatus(message);
+
+        var cts = new CancellationTokenSource();
+        _statusCts = cts;
+
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                ResetStatusToReady();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer status update or user interaction
         }
     }
 
-    private void OnAttendanceListChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void ResetStatusToReady()
     {
-        RefreshFilteredStudents();
+        _statusCts?.Cancel();
+        _statusCts?.Dispose();
+        _statusCts = null;
+        _statusBanner.Opacity = 0.85;
+        _statusBanner.SetStatus("Workspace ready", StatusTone.Neutral);
+    }
+
+    private void OnSessionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_workspaceHost.Content != _sessionHistoryView) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _isRefreshing = false;
+            RefreshSessionHistory();
+        });
+    }
+
+    private async void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
+        {
+            _localDraftSessions.Clear();
+            await _viewModel.WaitForPendingLoadsAsync();
+            Dispatcher.UIThread.Post(UpdateActiveView);
+        }
     }
 
     private void UpdateActiveView()
     {
-        Course? selectedCourse = _viewModel.SelectedCourse;
-        if (selectedCourse is null)
+        try
         {
-            Content = _emptyStateView;
-            return;
+            Course? selectedCourse = _viewModel.SelectedCourse;
+            if (selectedCourse is null)
+            {
+                _workspaceHost.Content = _emptyStateView;
+                return;
+            }
+
+            _historyCourseCodeText.Text = selectedCourse.Code;
+            _historyCourseNameText.Text = selectedCourse.Name;
+            _workspaceHost.Content = _sessionHistoryView;
+            _isRefreshing = false;
+            RefreshSessionHistory();
         }
-
-        _courseHeaderText.Text = $"{selectedCourse.Code} | {selectedCourse.Name}";
-        Content = _activeCourseView;
-        RefreshFilteredStudents();
-    }
-
-    private void SetActiveTab(bool showRandomTools)
-    {
-        _showingRandomTools = showRandomTools;
-        _bodyHost.Content = _showingRandomTools ? _randomToolsBodyView : _attendanceBodyView;
-
-        _attendanceTabButton.Background = new SolidColorBrush(
-            Color.Parse(_showingRandomTools ? "#3A3A3D" : "#2E7D32"));
-        _randomToolsTabButton.Background = new SolidColorBrush(
-            Color.Parse(_showingRandomTools ? "#2E7D32" : "#3A3A3D"));
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"SessionView update error: {ex}");
+        }
     }
 
     private Control BuildEmptyState()
     {
-        return new TextBlock
+        return new Border
         {
-            Text = "Select a class from the left to begin",
-            Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 16
+            Background = AppTheme.Brush("#18181B"),
+            Child = new Border
+            {
+                Background = AppTheme.Brush("#222226"),
+                BorderBrush = AppTheme.Brush("#323238"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(36, 28),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = "Select a class from the left",
+                            Foreground = AppTheme.Brush(AppTheme.Ink),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            FontSize = 20,
+                            FontWeight = FontWeight.Bold
+                        },
+                        new TextBlock
+                        {
+                            Text = "Choose a course to manage sessions, attendance, groups, and recitations",
+                            Foreground = AppTheme.Brush("#9CA3AF"),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            FontSize = 13.5
+                        }
+                    }
+                }
+            }
         };
     }
 
-    // main two section: top bar and body
-    private Control BuildMainLayout()
+    private Control BuildSessionHistoryView()
     {
         var rootGrid = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto, *"),
-            Background = new SolidColorBrush(Color.Parse("#1E1E1E"))
+            RowDefinitions = new RowDefinitions("Auto, Auto, *"),
+            Background = AppTheme.Brush("#18181B")
         };
 
-        Control topBar = BuildTopBar();
-        Grid.SetRow(topBar, 0);
-        rootGrid.Children.Add(topBar);
-
-        _attendanceBodyView = BuildAttendanceBody();
-        _randomToolsBodyView = BuildRandomToolsBody();
-
-        _bodyHost = new ContentControl
+        var topBarBorder = new Border
         {
-            Content = _attendanceBodyView
-        };
-        Grid.SetRow(_bodyHost, 1);
-        rootGrid.Children.Add(_bodyHost);
-
-        return rootGrid;
-    }
-
-    // top bar
-
-    private Control BuildTopBar()
-    {
-        var topBarContainer = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(20, 16)
+            Padding = new Thickness(28, 16)
         };
 
-        var topBarStack = new StackPanel
+        var topBar = new Grid
         {
-            Orientation = Orientation.Vertical,
-            Spacing = 12
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto")
         };
 
-        topBarStack.Children.Add(BuildTopBarHeaderRow());
-        topBarStack.Children.Add(BuildSearchAndAddRow());
-        topBarStack.Children.Add(BuildAttendanceActionBar());
+        var backBtn = AppTheme.Btn("\u2039  Back", "ghost", new Thickness(10, 6));
+        backBtn.FontSize = 13.5;
+        backBtn.VerticalAlignment = VerticalAlignment.Center;
+        backBtn.Click += (_, _) => _viewModel.SelectedCourse = null;
+        Grid.SetColumn(backBtn, 0);
+        topBar.Children.Add(backBtn);
 
-        topBarContainer.Child = topBarStack;
-        return topBarContainer;
-    }
+        _historyCourseCodeText = new TextBlock
+        {
+            FontSize = 13,
+            FontWeight = FontWeight.Bold,
+            LetterSpacing = 0.5,
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
 
-    private Control BuildTopBarHeaderRow()
-    {
+        _historyCourseNameText = new TextBlock
+        {
+            FontSize = 19,
+            FontWeight = FontWeight.Bold,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var headerTitleStack = new StackPanel
+        {
+            Spacing = 2,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        headerTitleStack.Children.Add(_historyCourseCodeText);
+        headerTitleStack.Children.Add(_historyCourseNameText);
+
+        Grid.SetColumn(headerTitleStack, 1);
+        topBar.Children.Add(headerTitleStack);
+
+        var newSessionBtn = AppTheme.Btn("+ NEW SESSION", "primary", new Thickness(16, 9));
+        newSessionBtn.FontSize = 12;
+        newSessionBtn.VerticalAlignment = VerticalAlignment.Center;
+
+        newSessionBtn.Click += async (_, _) =>
+        {
+            var parentWindow = TopLevel.GetTopLevel(this) as Window;
+            if (parentWindow is null) return;
+
+            var dialog = new CreateSessionDialog();
+            string? chosenDate = await dialog.ShowDialogAsync(parentWindow);
+
+            if (!string.IsNullOrWhiteSpace(chosenDate))
+            {
+                bool exists = _viewModel.Sessions.Any(s => s.Date == chosenDate)
+                              || _localDraftSessions.Any(s => s.Date == chosenDate);
+
+                if (!exists)
+                {
+                    int currentCourseId = _viewModel.SelectedCourse?.ID ?? 0;
+                    _localDraftSessions.Add(new Session(0, chosenDate, currentCourseId));
+                }
+
+                _isRefreshing = false;
+                RefreshSessionHistory();
+            }
+        };
+
+        Grid.SetColumn(newSessionBtn, 2);
+        topBar.Children.Add(newSessionBtn);
+        topBarBorder.Child = topBar;
+        Grid.SetRow(topBarBorder, 0);
+        rootGrid.Children.Add(topBarBorder);
+
         var headerGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto")
+            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
+            Margin = new Thickness(28, 18, 28, 16)
         };
-
-        _courseHeaderText = new TextBlock
+        headerGrid.Children.Add(new TextBlock
         {
-            Text = string.Empty,
-            FontSize = 20,
+            Text = "Session history",
+            FontSize = 16,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(_courseHeaderText, 0);
-        headerGrid.Children.Add(_courseHeaderText);
+            Foreground = AppTheme.Brush(AppTheme.Ink)
+        });
 
-        var modeSwitcher = new StackPanel
+        _historyStatsText = new TextBlock
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        _attendanceTabButton = new Button
-        {
-            Content = "Attendance & Roster",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 6)
-        };
-        _attendanceTabButton.Click += (_, _) => SetActiveTab(showRandomTools: false);
-
-        _randomToolsTabButton = new Button
-        {
-            Content = "Tools",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 6)
-        };
-        _randomToolsTabButton.Click += (_, _) => SetActiveTab(showRandomTools: true);
-
-        modeSwitcher.Children.Add(_attendanceTabButton);
-        modeSwitcher.Children.Add(_randomToolsTabButton);
-
-        Grid.SetColumn(modeSwitcher, 1);
-        headerGrid.Children.Add(modeSwitcher);
-
-        return headerGrid;
-    }
-
-    private Control BuildSearchAndAddRow()
-    {
-        var actionRow = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto")
-        };
-
-        _studentSearchBox = new TextBox
-        {
-            PlaceholderText = "Search students...",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
-        _studentSearchBox.TextChanged += (_, _) => RefreshFilteredStudents();
-
-        Grid.SetColumn(_studentSearchBox, 0);
-        actionRow.Children.Add(_studentSearchBox);
-
-        var addStudentButton = new Button
-        {
-            Content = "+ ADD STUDENT",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 8),
-            Margin = new Thickness(12, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        addStudentButton.Click += async (_, _) => await OpenAddStudentDialogAsync();
-
-        Grid.SetColumn(addStudentButton, 1);
-        actionRow.Children.Add(addStudentButton);
-
-        return actionRow;
-    }
-
-    private Control BuildAttendanceActionBar()
-    {
-        var barWrap = new WrapPanel
-        {
-            Orientation = Orientation.Horizontal
-        };
-
-        var dateBox = new TextBox
-        {
-            Width = 125,
-            PlaceholderText = "yyyy-MM-dd",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 6),
-            Margin = new Thickness(0, 0, 8, 4),
-            [!TextBox.TextProperty] = new Binding(nameof(ClassViewModel.SelectedDate))
-            {
-                Mode = BindingMode.TwoWay
-            }
-        };
-
-        var savedSessionsDropdown = new ComboBox
-        {
-            Width = 155,
-            PlaceholderText = "Saved sessions...",
-            ItemsSource = _viewModel.Sessions,
-            Margin = new Thickness(0, 0, 12, 4)
-        };
-        savedSessionsDropdown.SelectionChanged += (_, _) =>
-        {
-            if (savedSessionsDropdown.SelectedItem is Session chosen)
-            {
-                _viewModel.SelectedDate = chosen.Date;
-            }
-        };
-
-        var markAllBtn = CreateToolbarButton("Mark All Present", "#3A3A3D");
-        markAllBtn.Click += (_, _) => _viewModel.SetAllAttendance(true);
-
-        var resetBtn = CreateToolbarButton("Reset", "#3A3A3D");
-        resetBtn.Click += (_, _) => _viewModel.ResetAttendance();
-
-        var saveBtn = CreateToolbarButton("Save Attendance", "#2E7D32");
-        saveBtn.Click += async (_, _) => await _viewModel.SaveAttendanceAsync();
-
-        var deleteSessionBtn = CreateToolbarButton("Delete Session", "#C62828");
-        deleteSessionBtn[!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.HasSavedSession));
-        deleteSessionBtn.Click += async (_, _) => await _viewModel.DeleteAttendanceSessionAsync();
-
-        var unsavedBadge = new TextBlock
-        {
-            Text = "● Unsaved changes",
-            Foreground = new SolidColorBrush(Color.Parse("#FFB74D")),
-            FontSize = 12,
-            FontWeight = FontWeight.Bold,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 0, 4),
-            [!Visual.IsVisibleProperty] = new Binding(nameof(ClassViewModel.HasUnsavedChanges))
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            FontSize = 12.5
+        };
+        Grid.SetColumn(_historyStatsText, 1);
+        headerGrid.Children.Add(_historyStatsText);
+        Grid.SetRow(headerGrid, 1);
+        rootGrid.Children.Add(headerGrid);
+
+        var listContainer = new Grid
+        {
+            Margin = new Thickness(28, 0, 28, 24)
         };
 
-        barWrap.Children.Add(dateBox);
-        barWrap.Children.Add(savedSessionsDropdown);
-        barWrap.Children.Add(markAllBtn);
-        barWrap.Children.Add(resetBtn);
-        barWrap.Children.Add(saveBtn);
-        barWrap.Children.Add(deleteSessionBtn);
-        barWrap.Children.Add(unsavedBadge);
-
-        return barWrap;
-    }
-
-    private static Button CreateToolbarButton(string label, string hexColor)
-    {
-        return new Button
+        _emptySessionsText = new TextBlock
         {
-            Content = label,
-            Background = new SolidColorBrush(Color.Parse(hexColor)),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.SemiBold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 6),
-            Margin = new Thickness(0, 0, 8, 4)
-        };
-    }
-
-    private async System.Threading.Tasks.Task OpenAddStudentDialogAsync()
-    {
-        Course? selectedCourse = _viewModel.SelectedCourse;
-        if (selectedCourse is null) return;
-
-        var parentWindow = TopLevel.GetTopLevel(this) as Window;
-        if (parentWindow is null) return;
-
-        var dialog = new StudentManagementDialog(selectedCourse, _viewModel);
-        bool saved = await dialog.ShowDialogAsync(parentWindow);
-
-        if (saved)
-        {
-            _viewModel.StatusMessage = $"Students updated for {selectedCourse.Code}";
-        }
-    }
-
-    // body: student card list
-
-    private Control BuildAttendanceBody()
-    {
-        var bodyContainer = new Grid
-        {
-            Margin = new Thickness(20, 16)
-        };
-
-        _emptyRosterText = new TextBlock
-        {
-            Text = "No students in this class yet.",
-            Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            FontSize = 14,
+            Text = "No sessions yet. Click + NEW SESSION to start a date-stamped record.",
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            FontSize = 13.5,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             IsVisible = false
         };
-        bodyContainer.Children.Add(_emptyRosterText);
+        listContainer.Children.Add(_emptySessionsText);
 
-        _studentCardsList = new ListBox
+        _sessionListPanel = new WrapPanel
         {
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            ItemsSource = _viewModel.AttendanceList,
-            ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
+            Orientation = Orientation.Horizontal
         };
 
-        ScrollViewer.SetHorizontalScrollBarVisibility(_studentCardsList, ScrollBarVisibility.Disabled);
-        ScrollViewer.SetVerticalScrollBarVisibility(_studentCardsList, ScrollBarVisibility.Auto);
-
-        var cardStretchStyle = new Style(x => x.OfType<ListBoxItem>());
-        cardStretchStyle.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        cardStretchStyle.Setters.Add(new Setter(PaddingProperty, new Thickness(0)));
-        _studentCardsList.Styles.Add(cardStretchStyle);
-
-        _studentCardsList.ItemTemplate = new FuncDataTemplate<AttendanceItemViewModel>((item, _) =>
-        {
-            if (item is null) return new Border { Height = 0 };
-            return BuildStudentCard(item);
-        });
-
-        bodyContainer.Children.Add(_studentCardsList);
-        return bodyContainer;
-    }
-
-    private Control BuildStudentCard(AttendanceItemViewModel item)
-    {
-        var cardBorder = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 12),
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-
-        var cardGrid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto, Auto")
-        };
-
-        Control studentInfo = BuildStudentInfoBlock(item);
-        Grid.SetColumn(studentInfo, 0);
-        cardGrid.Children.Add(studentInfo);
-
-        Control stateBadge = BuildAttendanceStateBox(item, cardBorder);
-        Grid.SetColumn(stateBadge, 1);
-        cardGrid.Children.Add(stateBadge);
-
-        Control removeButton = BuildRemoveStudentButton(item);
-        Grid.SetColumn(removeButton, 2);
-        cardGrid.Children.Add(removeButton);
-
-        cardBorder.Child = cardGrid;
-        return cardBorder;
-    }
-
-    private static Control BuildStudentInfoBlock(AttendanceItemViewModel item)
-    {
-        var studentInfoStack = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 2
-        };
-
-        studentInfoStack.Children.Add(new TextBlock
-        {
-            Text = item.DisplayName,
-            FontSize = 15,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        studentInfoStack.Children.Add(new TextBlock
-        {
-            Text = item.Student.StudentNumber,
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#A0A0A0"))
-        });
-
-        return studentInfoStack;
-    }
-
-    private static Control BuildAttendanceStateBox(AttendanceItemViewModel item, Border cardBorder)
-    {
-        var stateText = new TextBlock
-        {
-            FontSize = 13,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextAlignment = TextAlignment.Center
-        };
-
-        var stateColoredBox = new Border
-        {
-            Width = 96,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 6),
-            VerticalAlignment = VerticalAlignment.Center,
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = stateText
-        };
-
-        UpdateAttendanceStateVisuals(item, stateColoredBox, stateText);
-
-        stateColoredBox.PointerPressed += (_, e) =>
-        {
-            e.Handled = true;
-            item.Toggle();
-        };
-
-        void OnItemPropertyChanged(object? _, PropertyChangedEventArgs args)
-        {
-            if (args.PropertyName == nameof(AttendanceItemViewModel.IsPresent))
-            {
-                UpdateAttendanceStateVisuals(item, stateColoredBox, stateText);
-            }
-        }
-
-        item.PropertyChanged += OnItemPropertyChanged;
-        cardBorder.DetachedFromVisualTree += (_, _) => item.PropertyChanged -= OnItemPropertyChanged;
-
-        return stateColoredBox;
-    }
-
-    private Control BuildRemoveStudentButton(AttendanceItemViewModel item)
-    {
-        var removeStudentButton = new Button
-        {
-            Content = "[Trash]",
-            FontSize = 11,
-            Padding = new Thickness(8, 6),
-            Background = new SolidColorBrush(Color.Parse("#FF4C4C")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(4),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 0, 0),
-            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
-        };
-
-        removeStudentButton.Click += async (_, e) =>
-        {
-            e.Handled = true;
-            await _viewModel.RemoveStudentAsync(item.Student);
-        };
-
-        return removeStudentButton;
-    }
-
-    private static void UpdateAttendanceStateVisuals(
-        AttendanceItemViewModel item,
-        Border stateColoredBox,
-        TextBlock stateText)
-    {
-        if (item.IsPresent)
-        {
-            stateColoredBox.Background = new SolidColorBrush(Color.Parse("#2E7D32"));
-            stateText.Text = "Present";
-        }
-        else
-        {
-            stateColoredBox.Background = new SolidColorBrush(Color.Parse("#C62828"));
-            stateText.Text = "Absent";
-        }
-    }
-
-    // random picker and grouping tools
-
-    private Control BuildRandomToolsBody()
-    {
         var scrollViewer = new ScrollViewer
         {
+            Content = _sessionListPanel,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
+        listContainer.Children.Add(scrollViewer);
 
-        var toolsStack = new StackPanel
-        {
-            Margin = new Thickness(20, 16),
-            Spacing = 16
-        };
+        Grid.SetRow(listContainer, 2);
+        rootGrid.Children.Add(listContainer);
 
-        toolsStack.Children.Add(BuildRandomPickerCard());
-        toolsStack.Children.Add(BuildGroupGeneratorCard());
-
-        scrollViewer.Content = toolsStack;
-        return scrollViewer;
+        return rootGrid;
     }
 
-    private Control BuildRandomPickerCard()
+    private Control BuildSessionCard(Session session, int? presentCount, int? absentCount, int pickCount)
     {
-        var card = new Border
+        var normalBg = AppTheme.Brush("#26262B");
+        var hoverBg = AppTheme.Brush("#2E2E35");
+
+        var cardBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16)
+            Background = normalBg,
+            BorderBrush = AppTheme.Brush("#34343C"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(18, 16),
+            Width = 370,
+            Margin = new Thickness(0, 0, 16, 16),
+            Cursor = new Cursor(StandardCursorType.Hand)
         };
+
+        cardBorder.PointerEntered += (_, _) => cardBorder.Background = hoverBg;
+        cardBorder.PointerExited += (_, _) => cardBorder.Background = normalBg;
 
         var stack = new StackPanel { Spacing = 10 };
 
-        stack.Children.Add(new TextBlock
+        var headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto") };
+
+        DateTime parsedDate = DateTime.TryParse(session.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
+            ? dt
+            : DateTime.Today;
+
+        var dateText = new TextBlock
         {
-            Text = "Random Student Picker (Present Students)",
-            FontSize = 16,
+            Text = parsedDate.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture),
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        var pickedLabel = new TextBlock
-        {
-            FontSize = 18,
-            FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.Parse("#81C784")),
-            [!TextBlock.TextProperty] = new Binding(nameof(ClassViewModel.PickedStudent))
-            {
-                TargetNullValue = "No student picked yet"
-            }
+            FontSize = 15,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
+            VerticalAlignment = VerticalAlignment.Center
         };
-        stack.Children.Add(pickedLabel);
+        Grid.SetColumn(dateText, 0);
+        headerRow.Children.Add(dateText);
 
-        var buttonRow = new StackPanel
+        var todayBadge = new Border
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8
-        };
-
-        var pickBtn = CreateToolbarButton("Pick Random Student", "#2E7D32");
-        pickBtn.Click += (_, _) => _viewModel.PickRandomStudent();
-
-        var resetPickerBtn = CreateToolbarButton("Reset Picker", "#3A3A3D");
-        resetPickerBtn.Click += (_, _) => _viewModel.ResetPickedStudents();
-
-        buttonRow.Children.Add(pickBtn);
-        buttonRow.Children.Add(resetPickerBtn);
-        stack.Children.Add(buttonRow);
-
-        card.Child = stack;
-        return card;
-    }
-
-    private Control BuildGroupGeneratorCard()
-    {
-        var card = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16)
-        };
-
-        var stack = new StackPanel { Spacing = 12 };
-
-        stack.Children.Add(new TextBlock
-        {
-            Text = "Group Generator (Present Students)",
-            FontSize = 16,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
-        });
-
-        var controlsRow = new WrapPanel { Orientation = Orientation.Horizontal };
-
-        var sizeLabel = new TextBlock
-        {
-            Text = "Group Size:",
-            Foreground = Brushes.White,
+            Background = AppTheme.Brush("#1E3A26"),
+            BorderBrush = AppTheme.Brush("#2E7D32"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(10, 2),
+            Margin = new Thickness(10, 0, 0, 0),
+            IsVisible = parsedDate.Date == DateTime.Today,
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 4)
-        };
-
-        var sizeInput = new NumericUpDown
-        {
-            Minimum = 1,
-            Increment = 1,
-            Width = 110,
-            Margin = new Thickness(0, 0, 12, 4),
-            [!NumericUpDown.ValueProperty] = new Binding(nameof(ClassViewModel.GroupSize))
+            Child = new TextBlock
             {
-                Mode = BindingMode.TwoWay
+                Text = "Today",
+                Foreground = AppTheme.Brush("#4ADE80"),
+                FontSize = 11,
+                FontWeight = FontWeight.Bold
             }
         };
-        var generateBtn = CreateToolbarButton("Generate", "#2E7D32");
-        generateBtn.Click += (_, _) => _viewModel.GenerateGroups();
+        Grid.SetColumn(todayBadge, 1);
+        headerRow.Children.Add(todayBadge);
 
-        var saveGroupsBtn = CreateToolbarButton("Save Groups", "#3A3A3D");
-        saveGroupsBtn.Click += async (_, _) => await _viewModel.SaveGroupsAsync();
+        var deleteBtn = AppTheme.Btn("\u2715", "danger-ghost", new Thickness(0));
+        deleteBtn.Width = 28;
+        deleteBtn.Height = 28;
+        deleteBtn.FontSize = 12;
+        ToolTip.SetTip(deleteBtn, "Delete session");
 
-        var deleteGroupsBtn = CreateToolbarButton("Delete Saved", "#C62828");
-        deleteGroupsBtn.Click += async (_, _) => await _viewModel.DeleteGroupsAsync();
-
-        controlsRow.Children.Add(sizeLabel);
-        controlsRow.Children.Add(sizeInput);
-        controlsRow.Children.Add(generateBtn);
-        controlsRow.Children.Add(saveGroupsBtn);
-        controlsRow.Children.Add(deleteGroupsBtn);
-        stack.Children.Add(controlsRow);
-
-        var groupsItems = new ItemsControl
+        deleteBtn.Click += async (_, e) =>
         {
-            ItemsSource = _viewModel.Groups,
-            ItemTemplate = new FuncDataTemplate<StudentGroup>((group, _) =>
+            e.Handled = true;
+
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            if (owner != null)
             {
-                if (group is null) return new Border { Height = 0 };
-                return BuildGroupCard(group);
-            })
+                var confirm = new ConfirmDialog(
+                    "Delete Session",
+                    $"Delete session on {parsedDate.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture)}?",
+                    "Delete Session",
+                    isDestructive: true);
+                if (!await confirm.ShowDialogAsync(owner))
+                    return;
+            }
+
+            if (session.ID == 0)
+            {
+                _localDraftSessions.RemoveAll(s => s.Date == session.Date && s.ID == 0);
+                _isRefreshing = false;
+                RefreshSessionHistory();
+                return;
+            }
+
+            try
+            {
+                _viewModel.SelectedDate = session.Date;
+                await _viewModel.WaitForPendingLoadsAsync();
+                await _viewModel.DeleteAttendanceSessionAsync();
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Delete session error: {ex}");
+            }
+
+            if (_workspaceHost.Content == _sessionHistoryView)
+            {
+                _isRefreshing = false;
+                RefreshSessionHistory();
+            }
         };
-        stack.Children.Add(groupsItems);
 
-        card.Child = stack;
-        return card;
-    }
+        Grid.SetColumn(deleteBtn, 2);
+        headerRow.Children.Add(deleteBtn);
+        stack.Children.Add(headerRow);
 
-    private static Control BuildGroupCard(StudentGroup group)
-    {
-        var groupBorder = new Border
+        string statsLabel = session.ID == 0
+            ? "Not saved yet"
+            : presentCount is { } present && absentCount is { } absent
+                ? $"{present} Present  |  {absent} Absent"
+                : "Open to see attendance";
+
+        stack.Children.Add(new TextBlock
         {
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8),
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-
-        var groupStack = new StackPanel { Spacing = 4 };
-        groupStack.Children.Add(new TextBlock
-        {
-            Text = group.DisplayName,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
+            Text = statsLabel,
+            Foreground = AppTheme.Brush(AppTheme.InkSoft),
+            FontSize = 12.5
         });
 
-        string membersText = group.GroupMembers.Count == 0
-            ? "No members"
-            : string.Join(", ", group.GroupMembers.Select(m => m.ToString()));
-
-        groupStack.Children.Add(new TextBlock
+        stack.Children.Add(new Border
         {
-            Text = membersText,
-            Foreground = new SolidColorBrush(Color.Parse("#D0D0D0")),
-            TextWrapping = TextWrapping.Wrap
+            Height = 1,
+            Background = AppTheme.Brush("#34343C"),
+            Margin = new Thickness(0, 2)
         });
 
-        groupBorder.Child = groupStack;
-        return groupBorder;
+        // Groups belong to the course, not to a single session, so they are not counted per card.
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"Recitation picks: {pickCount}",
+            Foreground = AppTheme.Brush(AppTheme.Muted),
+            FontSize = 12
+        });
+
+        cardBorder.Child = stack;
+
+        cardBorder.PointerPressed += async (_, e) =>
+        {
+            if (e.Source is Button) return;
+
+            _viewModel.SelectedDate = session.Date;
+            await _viewModel.WaitForPendingLoadsAsync();
+            _workspaceHost.Content = _sessionCardView;
+            _sessionCardView.ForceUpdateDate();
+        };
+
+        return cardBorder;
     }
 
-    // search bar
-
-    private void RefreshFilteredStudents()
+    private void RefreshSessionHistory()
     {
-        if (_studentCardsList is null) return;
+        if (_workspaceHost.Content != _sessionHistoryView) return;
+        if (_isRefreshing) return;
+        _isRefreshing = true;
 
-        string query = _studentSearchBox?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
-
-        if (string.IsNullOrEmpty(query))
+        try
         {
-            _studentCardsList.ItemsSource = _viewModel.AttendanceList;
-            _emptyRosterText.Text = "No students in this class yet.";
-            _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
-            return;
+            if (_sessionListPanel == null) return;
+
+            _sessionListPanel.Children.Clear();
+
+            var allSessions = new List<Session>(_viewModel.Sessions);
+
+            foreach (var draft in _localDraftSessions)
+            {
+                if (!allSessions.Any(s => s.Date == draft.Date))
+                {
+                    allSessions.Add(draft);
+                }
+            }
+
+            allSessions = allSessions.OrderByDescending(s => s.Date).ToList();
+
+            if (_emptySessionsText != null)
+            {
+                _emptySessionsText.IsVisible = allSessions.Count == 0;
+            }
+
+            int studentCount = _viewModel.Students?.Count ?? _viewModel.AttendanceList?.Count ?? 0;
+            if (_historyStatsText != null)
+                _historyStatsText.Text = $"{allSessions.Count} sessions · {studentCount} students";
+
+            foreach (var session in allSessions)
+            {
+                int pickCount = _viewModel.ActivityLogs?
+                    .Count(log => log.Date == session.Date && log.ActivityType == "Recitation") ?? 0;
+
+                // Only the open date has its attendance loaded.
+                int? presentCount = null;
+                int? absentCount = null;
+                if (session.Date == _viewModel.SelectedDate && _viewModel.AttendanceList != null)
+                {
+                    presentCount = _viewModel.AttendanceList.Count(a => a.IsPresent);
+                    absentCount = _viewModel.AttendanceList.Count(a => !a.IsPresent);
+                }
+
+                _sessionListPanel.Children.Add(BuildSessionCard(session, presentCount, absentCount, pickCount));
+            }
         }
-
-        List<AttendanceItemViewModel> filtered = _viewModel.AttendanceList
-            .Where(item =>
-                item.DisplayName.ToLowerInvariant().Contains(query) ||
-                item.Student.StudentNumber.ToLowerInvariant().Contains(query))
-            .ToList();
-
-        _studentCardsList.ItemsSource = filtered;
-        _emptyRosterText.Text = "No matching students found.";
-        _emptyRosterText.IsVisible = filtered.Count == 0;
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Refresh session history error: {ex}");
+        }
+        finally
+        {
+            _isRefreshing = false;
+        }
     }
 }

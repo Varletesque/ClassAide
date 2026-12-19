@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Specialized;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
-using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -12,12 +14,14 @@ using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
 
+namespace ClassAideApp.View;
+
 public class CourseListView : UserControl
 {
     private readonly ClassViewModel _viewModel;
     private ListBox _courseList = null!;
     private TextBox _searchBox = null!;
-    private DispatcherTimer? _statusTimer;
+    private TextBlock _emptyCoursesText = null!;
 
     public event Action<Course>? CourseSelected;
 
@@ -27,24 +31,27 @@ public class CourseListView : UserControl
         DataContext = _viewModel;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Courses.CollectionChanged += (_, _) => ApplyCourseFilter();
+        _viewModel.Courses.CollectionChanged += OnCoursesCollectionChanged;
+
+        this.DetachedFromVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Courses.CollectionChanged -= OnCoursesCollectionChanged;
+        };
 
         Content = BuildSidebarLayout();
+        ApplyCourseFilter();
     }
+
+    private void OnCoursesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        => Dispatcher.UIThread.Post(ApplyCourseFilter);
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ClassViewModel.StatusMessage)) return;
-        if (string.IsNullOrEmpty(_viewModel.StatusMessage)) return;
-
-        _statusTimer?.Stop();
-        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _statusTimer.Tick += (_, _) =>
+        if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
         {
-            _viewModel.StatusMessage = string.Empty;
-            _statusTimer.Stop();
-        };
-        _statusTimer.Start();
+            Dispatcher.UIThread.Post(ApplyCourseFilter);
+        }
     }
 
     private void ApplyCourseFilter()
@@ -52,49 +59,51 @@ public class CourseListView : UserControl
         if (_courseList is null) return;
 
         string query = _searchBox?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
-        if (string.IsNullOrEmpty(query))
-        {
-            _courseList.ItemsSource = _viewModel.Courses;
-            return;
-        }
+        var filtered = string.IsNullOrEmpty(query)
+            ? _viewModel.Courses.ToList()
+            : _viewModel.Courses
+                .Where(c => c.Code.ToLowerInvariant().Contains(query)
+                         || c.Name.ToLowerInvariant().Contains(query))
+                .ToList();
 
-        _courseList.ItemsSource = _viewModel.Courses
-            .Where(c => c.Code.ToLowerInvariant().Contains(query)
-                     || c.Name.ToLowerInvariant().Contains(query))
-            .ToList();
+        _courseList.ItemsSource = filtered;
+
+        if (_emptyCoursesText is not null)
+        {
+            _emptyCoursesText.Text = string.IsNullOrEmpty(query)
+                ? "No classes added yet. Click + ADD CLASS to create one."
+                : "No matching classes found.";
+            _emptyCoursesText.IsVisible = filtered.Count == 0;
+        }
     }
 
     private Control BuildSidebarLayout()
     {
         var outerBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(0, 0, 1, 0)
         };
 
-        var leftGrid = new Grid
+        var rootGrid = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto, Auto, *, Auto")
+            RowDefinitions = new RowDefinitions("Auto, Auto, *")
         };
 
         Control headerSection = BuildHeaderSection();
         Grid.SetRow(headerSection, 0);
-        leftGrid.Children.Add(headerSection);
+        rootGrid.Children.Add(headerSection);
 
         Control searchSection = BuildSearchBox();
         Grid.SetRow(searchSection, 1);
-        leftGrid.Children.Add(searchSection);
+        rootGrid.Children.Add(searchSection);
 
         Control listSection = BuildCourseListBox();
         Grid.SetRow(listSection, 2);
-        leftGrid.Children.Add(listSection);
+        rootGrid.Children.Add(listSection);
 
-        Control statusSection = BuildStatusBar();
-        Grid.SetRow(statusSection, 3);
-        leftGrid.Children.Add(statusSection);
-
-        outerBorder.Child = leftGrid;
+        outerBorder.Child = rootGrid;
         return outerBorder;
     }
 
@@ -102,52 +111,38 @@ public class CourseListView : UserControl
     {
         var headerStack = new StackPanel
         {
-            Margin = new Thickness(16, 16, 16, 12),
+            Margin = new Thickness(16, 18, 16, 12),
             Spacing = 12
         };
 
-        headerStack.Children.Add(new TextBlock
+        var titleStack = new StackPanel { Spacing = 2 };
+        titleStack.Children.Add(new TextBlock
         {
             Text = "MY CLASSES",
             FontWeight = FontWeight.Bold,
-            FontSize = 18,
-            Foreground = Brushes.White
+            FontSize = 16,
+            LetterSpacing = 0.6,
+            Foreground = AppTheme.Brush(AppTheme.Ink)
+        });
+        titleStack.Children.Add(new TextBlock
+        {
+            Text = "Manage your classes and sessions",
+            FontSize = 11.5,
+            Foreground = AppTheme.Brush("#9CA3AF")
         });
 
-        var buttonRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8
-        };
+        headerStack.Children.Add(titleStack);
 
-        var addButton = new Button
-        {
-            Content = "+ ADD",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 6)
-        };
+        var addButton = AppTheme.Btn("+ ADD CLASS", "primary", new Thickness(12, 10));
+        addButton.FontSize = 12;
+        addButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         addButton.Click += async (_, _) => await OpenAddCourseDialogAsync();
 
-        var importButton = new Button
-        {
-            Content = "Import",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 6)
-        };
-
-        buttonRow.Children.Add(addButton);
-        buttonRow.Children.Add(importButton);
-        headerStack.Children.Add(buttonRow);
-
+        headerStack.Children.Add(addButton);
         return headerStack;
     }
 
-    private async System.Threading.Tasks.Task OpenAddCourseDialogAsync()
+    private async Task OpenAddCourseDialogAsync()
     {
         var parentWindow = TopLevel.GetTopLevel(this) as Window;
         if (parentWindow is null) return;
@@ -156,40 +151,54 @@ public class CourseListView : UserControl
         Course? newCourse = await dialog.ShowDialogAsync(parentWindow);
         if (newCourse is null) return;
 
-        _viewModel.NewCourseCode = newCourse.Code;
-        _viewModel.NewCourseName = newCourse.Name;
-        await _viewModel.AddCourseAsync();
+        try
+        {
+            _viewModel.NewCourseCode = newCourse.Code;
+            _viewModel.NewCourseName = newCourse.Name;
+            await _viewModel.AddCourseAsync();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusMessage = $"Could not add course: {ex.Message}";
+        }
     }
 
     private Control BuildSearchBox()
     {
-        _searchBox = new TextBox
-        {
-            PlaceholderText = "Search classes...",
-            Margin = new Thickness(16, 0, 16, 12),
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
+        _searchBox = AppTheme.Input("Search code or name...");
+        _searchBox.Margin = new Thickness(16, 0, 16, 12);
+        _searchBox.Padding = new Thickness(10, 8);
+        _searchBox.FontSize = 12.5;
         _searchBox.TextChanged += (_, _) => ApplyCourseFilter();
-
         return _searchBox;
     }
 
     private Control BuildCourseListBox()
     {
+        var listHost = new Grid();
+
+        _emptyCoursesText = new TextBlock
+        {
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            FontSize = 12.5,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(20, 24),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsVisible = false
+        };
+        listHost.Children.Add(_emptyCoursesText);
+
         _courseList = new ListBox
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Margin = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(12, 0, 12, 12),
             ItemsSource = _viewModel.Courses,
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
 
-        // Constrain items to sidebar width so long course names wrap cleanly
         ScrollViewer.SetHorizontalScrollBarVisibility(_courseList, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(_courseList, ScrollBarVisibility.Auto);
 
@@ -197,6 +206,7 @@ public class CourseListView : UserControl
         itemStretchStyle.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         itemStretchStyle.Setters.Add(new Setter(PaddingProperty, new Thickness(0)));
         itemStretchStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0)));
+        itemStretchStyle.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
         _courseList.Styles.Add(itemStretchStyle);
 
         _courseList.ItemTemplate = new FuncDataTemplate<Course>((course, _) =>
@@ -205,15 +215,17 @@ public class CourseListView : UserControl
             return BuildCourseCard(course);
         });
 
-        return _courseList;
+        listHost.Children.Add(_courseList);
+        return listHost;
     }
 
     private Control BuildCourseCard(Course course)
     {
+        bool isSelected = _viewModel.SelectedCourse?.ID == course.ID;
+
         var cardGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Margin = new Thickness(12, 10)
+            ColumnDefinitions = new ColumnDefinitions("*, Auto")
         };
 
         var infoStack = new StackPanel
@@ -221,83 +233,95 @@ public class CourseListView : UserControl
             Orientation = Orientation.Vertical,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0),
-            Spacing = 2
+            Spacing = 3
         };
 
         infoStack.Children.Add(new TextBlock
         {
             Text = course.Code,
             FontWeight = FontWeight.Bold,
-            FontSize = 14,
-            Foreground = Brushes.White
+            FontSize = 12,
+            LetterSpacing = 0.4,
+            Foreground = isSelected
+                ? AppTheme.Brush("#4ADE80")
+                : AppTheme.Brush("#9CA3AF")
         });
 
         infoStack.Children.Add(new TextBlock
         {
             Text = course.Name,
-            FontSize = 13,
-            Foreground = new SolidColorBrush(Color.Parse("#D0D0D0")),
+            FontWeight = FontWeight.SemiBold,
+            FontSize = 13.5,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             TextWrapping = TextWrapping.Wrap
         });
 
         Grid.SetColumn(infoStack, 0);
         cardGrid.Children.Add(infoStack);
 
-        var deleteBtn = new Button
-        {
-            Content = "⌧",
-            Width = 26,
-            Height = 26,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Color.Parse("#FF4C4C")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(4),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
+        var deleteBtn = AppTheme.Btn("\u2715", "danger-ghost", new Thickness(0));
+        deleteBtn.Width = 28;
+        deleteBtn.Height = 28;
+        deleteBtn.FontSize = 12;
+        deleteBtn.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(deleteBtn, "Delete course");
         deleteBtn.Click += async (_, e) =>
         {
             e.Handled = true;
-            await _viewModel.DeleteCourseAsync(course);
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            if (owner != null)
+            {
+                var confirm = new ConfirmDialog(
+                    "Delete Course",
+                    $"Delete {course.Code} — {course.Name} and all of its sessions and records?",
+                    "Delete",
+                    isDestructive: true);
+                if (!await confirm.ShowDialogAsync(owner))
+                    return;
+            }
+
+            try
+            {
+                await _viewModel.DeleteCourseAsync(course);
+            }
+            catch (Exception ex)
+            {
+                _viewModel.StatusMessage = $"Failed to delete course: {ex.Message}";
+            }
         };
 
         Grid.SetColumn(deleteBtn, 1);
         cardGrid.Children.Add(deleteBtn);
 
-        var cardButton = new Button
+        var normalBg = AppTheme.Brush(isSelected ? "#1E2E23" : "#2C2C31");
+        var hoverBg = AppTheme.Brush(isSelected ? "#24382A" : "#34343B");
+
+        var cardBorder = new Border
         {
-            MinHeight = 64,
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
+            MinHeight = 62,
+            Background = normalBg,
+            BorderBrush = isSelected
+                ? AppTheme.Brush("#2E7D32")
+                : AppTheme.Brush("#35353C"),
+            BorderThickness = new Thickness(isSelected ? 1.5 : 1),
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(0),
+            Padding = new Thickness(14, 10),
             Margin = new Thickness(0, 0, 0, 8),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
-            Content = cardGrid
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = cardGrid
         };
 
-        cardButton.Click += (_, _) =>
+        cardBorder.PointerEntered += (_, _) => cardBorder.Background = hoverBg;
+        cardBorder.PointerExited += (_, _) => cardBorder.Background = normalBg;
+
+        cardBorder.PointerPressed += async (_, e) =>
         {
+            if (e.Source is Button) return;
             _viewModel.SelectedCourse = course;
             CourseSelected?.Invoke(course);
-            _viewModel.StatusMessage = $"Selected: {course.Code}";
+            await _viewModel.WaitForPendingLoadsAsync();
         };
 
-        return cardButton;
-    }
-
-    private Control BuildStatusBar()
-    {
-        var statusMessage = new TextBlock
-        {
-            Foreground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(16, 8, 16, 16)
-        };
-
-        statusMessage.Bind(TextBlock.TextProperty, new Binding(nameof(ClassViewModel.StatusMessage)));
-        return statusMessage;
+        return cardBorder;
     }
 }

@@ -6,6 +6,8 @@ using ClassAideApp.Data;
 using ClassAideApp.Repository;
 using ClassAideApp.Service;
 using ClassAideApp.ViewModel;
+using ClassAideApp.View;
+using ClassAideApp;
 
 namespace ClassAideApp;
 
