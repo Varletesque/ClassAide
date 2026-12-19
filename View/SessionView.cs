@@ -29,8 +29,10 @@ public class SessionView : UserControl
     private Control _sessionHistoryView = null!;
     private SessionCardView _sessionCardView = null!;
 
-    private TextBlock _historyCourseHeaderText = null!;
+    private TextBlock _historyCourseCodeText = null!;
+    private TextBlock _historyCourseNameText = null!;
     private TextBlock _historyStatsText = null!;
+    private TextBlock _emptySessionsText = null!;
     private WrapPanel _sessionListPanel = null!;
 
     private bool _isRefreshing;
@@ -76,7 +78,9 @@ public class SessionView : UserControl
         this.DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged -= OnStatusPropertyChanged;
             _viewModel.Sessions.CollectionChanged -= OnSessionsCollectionChanged;
+            RemoveHandler(InputElement.PointerPressedEvent, OnAnyPointerPressed);
             _statusCts?.Cancel();
             _statusCts?.Dispose();
         };
@@ -87,7 +91,7 @@ public class SessionView : UserControl
         var shellGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("*, Auto"),
-            Background = new SolidColorBrush(Color.Parse("#18181B"))
+            Background = AppTheme.Brush("#18181B")
         };
 
         _workspaceHost = new ContentControl
@@ -99,8 +103,8 @@ public class SessionView : UserControl
 
         var statusBar = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#111113")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#27272A")),
+            Background = AppTheme.Brush("#111113"),
+            BorderBrush = AppTheme.Brush("#27272A"),
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(28, 8),
             Child = _statusBanner
@@ -115,18 +119,16 @@ public class SessionView : UserControl
     {
         ApplyStatus(viewModel.StatusMessage);
 
-        AddHandler(InputElement.PointerPressedEvent, (_, _) => ResetStatusToReady(), handledEventsToo: true);
+        AddHandler(InputElement.PointerPressedEvent, OnAnyPointerPressed, handledEventsToo: true);
+        viewModel.PropertyChanged += OnStatusPropertyChanged;
+    }
 
-        if (viewModel is INotifyPropertyChanged npc)
-        {
-            npc.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(viewModel.StatusMessage))
-                {
-                    Dispatcher.UIThread.Post(() => ApplyStatus(viewModel.StatusMessage));
-                }
-            };
-        }
+    private void OnAnyPointerPressed(object? sender, PointerPressedEventArgs e) => ResetStatusToReady();
+
+    private void OnStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClassViewModel.StatusMessage))
+            Dispatcher.UIThread.Post(() => ApplyStatus(_viewModel.StatusMessage));
     }
 
     private async void ApplyStatus(string? message)
@@ -189,16 +191,6 @@ public class SessionView : UserControl
             await _viewModel.WaitForPendingLoadsAsync();
             Dispatcher.UIThread.Post(UpdateActiveView);
         }
-        else if (e.PropertyName == nameof(ClassViewModel.AttendanceList)
-                 || e.PropertyName == nameof(ClassViewModel.Groups)
-                 || e.PropertyName == nameof(ClassViewModel.ActivityLogs))
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                _isRefreshing = false;
-                RefreshSessionHistory();
-            });
-        }
     }
 
     private void UpdateActiveView()
@@ -212,7 +204,8 @@ public class SessionView : UserControl
                 return;
             }
 
-            _historyCourseHeaderText.Text = $"{selectedCourse.Code} | {selectedCourse.Name}";
+            _historyCourseCodeText.Text = selectedCourse.Code;
+            _historyCourseNameText.Text = selectedCourse.Name;
             _workspaceHost.Content = _sessionHistoryView;
             _isRefreshing = false;
             RefreshSessionHistory();
@@ -227,28 +220,36 @@ public class SessionView : UserControl
     {
         return new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#18181B")),
-            Child = new StackPanel
+            Background = AppTheme.Brush("#18181B"),
+            Child = new Border
             {
+                Background = AppTheme.Brush("#222226"),
+                BorderBrush = AppTheme.Brush("#323238"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(36, 28),
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Spacing = 8,
-                Children =
+                Child = new StackPanel
                 {
-                    new TextBlock
+                    Spacing = 8,
+                    Children =
                     {
-                        Text = "Select a class from the left",
-                        Foreground = Brushes.White,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        FontSize = 20,
-                        FontWeight = FontWeight.Bold
-                    },
-                    new TextBlock
-                    {
-                        Text = "Choose a course to start tracking attendance, groups, and recitations",
-                        Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        FontSize = 13.5
+                        new TextBlock
+                        {
+                            Text = "Select a class from the left",
+                            Foreground = AppTheme.Brush(AppTheme.Ink),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            FontSize = 20,
+                            FontWeight = FontWeight.Bold
+                        },
+                        new TextBlock
+                        {
+                            Text = "Choose a course to manage sessions, attendance, groups, and recitations",
+                            Foreground = AppTheme.Brush("#9CA3AF"),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            FontSize = 13.5
+                        }
                     }
                 }
             }
@@ -260,48 +261,63 @@ public class SessionView : UserControl
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, Auto, *"),
-            Background = new SolidColorBrush(Color.Parse("#18181B"))
+            Background = AppTheme.Brush("#18181B")
+        };
+
+        var topBarBorder = new Border
+        {
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(28, 16)
         };
 
         var topBar = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto"),
-            Margin = new Thickness(28, 22, 28, 12)
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto")
         };
 
-        var backBtn = new Button
-        {
-            Content = "< Back",
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            FontSize = 13.5,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        var backBtn = AppTheme.Btn("\u2039  Back", "ghost", new Thickness(10, 6));
+        backBtn.FontSize = 13.5;
+        backBtn.VerticalAlignment = VerticalAlignment.Center;
         backBtn.Click += (_, _) => _viewModel.SelectedCourse = null;
         Grid.SetColumn(backBtn, 0);
         topBar.Children.Add(backBtn);
 
-        _historyCourseHeaderText = new TextBlock
+        _historyCourseCodeText = new TextBlock
         {
-            FontSize = 20,
+            FontSize = 13,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
+            LetterSpacing = 0.5,
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        _historyCourseNameText = new TextBlock
+        {
+            FontSize = 19,
+            FontWeight = FontWeight.Bold,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var headerTitleStack = new StackPanel
+        {
+            Spacing = 2,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        Grid.SetColumn(_historyCourseHeaderText, 1);
-        topBar.Children.Add(_historyCourseHeaderText);
+        headerTitleStack.Children.Add(_historyCourseCodeText);
+        headerTitleStack.Children.Add(_historyCourseNameText);
 
-        var newSessionBtn = new Button
-        {
-            Content = "+ NEW SESSION",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 9),
-            FontSize = 12
-        };
+        Grid.SetColumn(headerTitleStack, 1);
+        topBar.Children.Add(headerTitleStack);
+
+        var newSessionBtn = AppTheme.Btn("+ NEW SESSION", "primary", new Thickness(16, 9));
+        newSessionBtn.FontSize = 12;
+        newSessionBtn.VerticalAlignment = VerticalAlignment.Center;
 
         newSessionBtn.Click += async (_, _) =>
         {
@@ -329,26 +345,27 @@ public class SessionView : UserControl
 
         Grid.SetColumn(newSessionBtn, 2);
         topBar.Children.Add(newSessionBtn);
-        Grid.SetRow(topBar, 0);
-        rootGrid.Children.Add(topBar);
+        topBarBorder.Child = topBar;
+        Grid.SetRow(topBarBorder, 0);
+        rootGrid.Children.Add(topBarBorder);
 
         var headerGrid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*, Auto"),
-            Margin = new Thickness(28, 8, 28, 16)
+            Margin = new Thickness(28, 18, 28, 16)
         };
         headerGrid.Children.Add(new TextBlock
         {
             Text = "Session history",
             FontSize = 16,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White
+            Foreground = AppTheme.Brush(AppTheme.Ink)
         });
 
         _historyStatsText = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Foreground = AppTheme.Brush("#9CA3AF"),
             FontSize = 12.5
         };
         Grid.SetColumn(_historyStatsText, 1);
@@ -356,10 +373,25 @@ public class SessionView : UserControl
         Grid.SetRow(headerGrid, 1);
         rootGrid.Children.Add(headerGrid);
 
+        var listContainer = new Grid
+        {
+            Margin = new Thickness(28, 0, 28, 24)
+        };
+
+        _emptySessionsText = new TextBlock
+        {
+            Text = "No sessions yet. Click + NEW SESSION to start a date-stamped record.",
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            FontSize = 13.5,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false
+        };
+        listContainer.Children.Add(_emptySessionsText);
+
         _sessionListPanel = new WrapPanel
         {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(28, 0, 28, 24)
+            Orientation = Orientation.Horizontal
         };
 
         var scrollViewer = new ScrollViewer
@@ -367,23 +399,33 @@ public class SessionView : UserControl
             Content = _sessionListPanel,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        Grid.SetRow(scrollViewer, 2);
-        rootGrid.Children.Add(scrollViewer);
+        listContainer.Children.Add(scrollViewer);
+
+        Grid.SetRow(listContainer, 2);
+        rootGrid.Children.Add(listContainer);
 
         return rootGrid;
     }
 
-    private Control BuildSessionCard(Session session, int presentCount, int absentCount, int groupCount, int pickCount)
+    private Control BuildSessionCard(Session session, int? presentCount, int? absentCount, int pickCount)
     {
+        var normalBg = AppTheme.Brush("#26262B");
+        var hoverBg = AppTheme.Brush("#2E2E35");
+
         var cardBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#26262B")),
+            Background = normalBg,
+            BorderBrush = AppTheme.Brush("#34343C"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(18, 16),
             Width = 370,
             Margin = new Thickness(0, 0, 16, 16),
             Cursor = new Cursor(StandardCursorType.Hand)
         };
+
+        cardBorder.PointerEntered += (_, _) => cardBorder.Background = hoverBg;
+        cardBorder.PointerExited += (_, _) => cardBorder.Background = normalBg;
 
         var stack = new StackPanel { Spacing = 10 };
 
@@ -398,7 +440,7 @@ public class SessionView : UserControl
             Text = parsedDate.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture),
             FontWeight = FontWeight.Bold,
             FontSize = 15,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(dateText, 0);
@@ -406,9 +448,11 @@ public class SessionView : UserControl
 
         var todayBadge = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
+            Background = AppTheme.Brush("#1E3A26"),
+            BorderBrush = AppTheme.Brush("#2E7D32"),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(10, 3),
+            Padding = new Thickness(10, 2),
             Margin = new Thickness(10, 0, 0, 0),
             IsVisible = parsedDate.Date == DateTime.Today,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -416,7 +460,7 @@ public class SessionView : UserControl
             Child = new TextBlock
             {
                 Text = "Today",
-                Foreground = Brushes.White,
+                Foreground = AppTheme.Brush("#4ADE80"),
                 FontSize = 11,
                 FontWeight = FontWeight.Bold
             }
@@ -424,14 +468,11 @@ public class SessionView : UserControl
         Grid.SetColumn(todayBadge, 1);
         headerRow.Children.Add(todayBadge);
 
-        var deleteBtn = new Button
-        {
-            Content = "🗑",
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
-            FontSize = 14,
-            Padding = new Thickness(6, 2)
-        };
+        var deleteBtn = AppTheme.Btn("\u2715", "danger-ghost", new Thickness(0));
+        deleteBtn.Width = 28;
+        deleteBtn.Height = 28;
+        deleteBtn.FontSize = 12;
+        ToolTip.SetTip(deleteBtn, "Delete session");
 
         deleteBtn.Click += async (_, e) =>
         {
@@ -480,29 +521,33 @@ public class SessionView : UserControl
         headerRow.Children.Add(deleteBtn);
         stack.Children.Add(headerRow);
 
-        var statsText = new TextBlock
-        {
-            Text = $"{presentCount} Present  |  {absentCount} Absent",
-            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB")),
-            FontSize = 12.5
-        };
-        stack.Children.Add(statsText);
+        string statsLabel = session.ID == 0
+            ? "Not saved yet"
+            : presentCount is { } present && absentCount is { } absent
+                ? $"{present} Present  |  {absent} Absent"
+                : "Open to see attendance";
 
-        var divider = new Border
+        stack.Children.Add(new TextBlock
+        {
+            Text = statsLabel,
+            Foreground = AppTheme.Brush(AppTheme.InkSoft),
+            FontSize = 12.5
+        });
+
+        stack.Children.Add(new Border
         {
             Height = 1,
-            Background = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#34343C"),
             Margin = new Thickness(0, 2)
-        };
-        stack.Children.Add(divider);
+        });
 
-        var footerText = new TextBlock
+        // Groups belong to the course, not to a single session, so they are not counted per card.
+        stack.Children.Add(new TextBlock
         {
-            Text = $"Groups: {groupCount}  |  Picks: {pickCount}",
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Text = $"Recitation picks: {pickCount}",
+            Foreground = AppTheme.Brush(AppTheme.Muted),
             FontSize = 12
-        };
-        stack.Children.Add(footerText);
+        });
 
         cardBorder.Child = stack;
 
@@ -543,25 +588,30 @@ public class SessionView : UserControl
 
             allSessions = allSessions.OrderByDescending(s => s.Date).ToList();
 
+            if (_emptySessionsText != null)
+            {
+                _emptySessionsText.IsVisible = allSessions.Count == 0;
+            }
+
             int studentCount = _viewModel.Students?.Count ?? _viewModel.AttendanceList?.Count ?? 0;
             if (_historyStatsText != null)
                 _historyStatsText.Text = $"{allSessions.Count} sessions · {studentCount} students";
 
             foreach (var session in allSessions)
             {
-                int presentCount = 0;
-                int absentCount = 0;
-                int groupCount = _viewModel.Groups?.Count ?? 0;
                 int pickCount = _viewModel.ActivityLogs?
                     .Count(log => log.Date == session.Date && log.ActivityType == "Recitation") ?? 0;
 
+                // Only the open date has its attendance loaded.
+                int? presentCount = null;
+                int? absentCount = null;
                 if (session.Date == _viewModel.SelectedDate && _viewModel.AttendanceList != null)
                 {
                     presentCount = _viewModel.AttendanceList.Count(a => a.IsPresent);
                     absentCount = _viewModel.AttendanceList.Count(a => !a.IsPresent);
                 }
 
-                _sessionListPanel.Children.Add(BuildSessionCard(session, presentCount, absentCount, groupCount, pickCount));
+                _sessionListPanel.Children.Add(BuildSessionCard(session, presentCount, absentCount, pickCount));
             }
         }
         catch (Exception ex)

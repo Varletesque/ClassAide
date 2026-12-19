@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Media;
 using ClassAideApp.ViewModel;
 
 namespace ClassAideApp.View;
@@ -14,7 +13,11 @@ public class MainWindow : Window
         Height = 760;
         MinWidth = 1040;
         MinHeight = 620;
-        Background = new SolidColorBrush(Color.Parse("#18181B"));
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = AppTheme.Brush(AppTheme.Canvas);
+
+        // Hover and pressed feedback for every button that uses a AppTheme class.
+        Styles.Add(AppTheme.Create());
 
         var rootGrid = new Grid
         {

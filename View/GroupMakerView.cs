@@ -70,51 +70,39 @@ public class GroupMakerView : UserControl
 
         var sizeLabel = new TextBlock
         {
-            Text = "Group Size:",
-            Foreground = Brushes.White,
+            Text = "Group size",
+            Foreground = AppTheme.Brush(AppTheme.InkSoft),
             VerticalAlignment = VerticalAlignment.Center,
-            FontWeight = FontWeight.Bold
-        };
-
-        var sizeInput = new TextBox
-        {
-            Width = 60,
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 6),
-            VerticalAlignment = VerticalAlignment.Center,
-            [!TextBox.TextProperty] = new Binding(nameof(ClassViewModel.GroupSize))
-            {
-                Mode = BindingMode.TwoWay
-            }
-        };
-
-        var generateBtn = new Button
-        {
-            Content = "Generate Groups",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8)
-        };
-        generateBtn.Click += (_, _) => GenerateEvenGroups();
-
-        var clearBtn = new Button
-        {
-            Content = "Clear",
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = Brushes.White,
             FontWeight = FontWeight.SemiBold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 8)
+            FontSize = 13
         };
+
+        // NumericUpDown keeps the value a valid whole number, unlike a free-text box bound to an int.
+        var sizeInput = new NumericUpDown
+        {
+            Width = 110,
+            Minimum = 1,
+            Maximum = 50,
+            Increment = 1,
+            FormatString = "0",
+            Value = Math.Max(1, _viewModel.GroupSize),
+            Background = AppTheme.Brush(AppTheme.Field),
+            Foreground = AppTheme.Brush(AppTheme.Ink),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        sizeInput.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue is { } v) _viewModel.GroupSize = (int)v;
+        };
+
+        var generateBtn = AppTheme.Btn("Generate Groups", "primary");
+        generateBtn.Click += (_, _) => _viewModel.GenerateGroups();
+
+        var clearBtn = AppTheme.Btn("Clear");
         clearBtn.Click += (_, _) =>
         {
             _viewModel.Groups.Clear();
             _viewModel.StatusMessage = "Cleared generated groups";
-            RefreshGroups();
         };
 
         topBar.Children.Add(sizeLabel);
@@ -141,58 +129,6 @@ public class GroupMakerView : UserControl
         return rootGrid;
     }
 
-    private void GenerateEvenGroups()
-    {
-        var presentStudents = _viewModel.AttendanceList
-            .Where(a => a.IsPresent)
-            .Select(a => a.Student)
-            .ToList();
-
-        if (presentStudents.Count == 0)
-        {
-            _viewModel.StatusMessage = "No present students available to group";
-            return;
-        }
-
-        if (_viewModel.GroupSize <= 0)
-        {
-            _viewModel.StatusMessage = "Group size must be at least 1";
-            return;
-        }
-
-        var rng = new Random();
-        var shuffled = presentStudents.OrderBy(_ => rng.Next()).ToList();
-
-        int groupSize = _viewModel.GroupSize;
-        int totalStudents = shuffled.Count;
-        int numGroups = (int)Math.Ceiling((double)totalStudents / groupSize);
-
-        int baseSize = totalStudents / numGroups;
-        int remainder = totalStudents % numGroups;
-
-        var newGroups = new List<StudentGroup>();
-        int currentIndex = 0;
-
-        for (int i = 0; i < numGroups; i++)
-        {
-            int currentGroupSize = baseSize + (i < remainder ? 1 : 0);
-            var members = shuffled.Skip(currentIndex).Take(currentGroupSize).ToList();
-            currentIndex += currentGroupSize;
-
-            newGroups.Add(new StudentGroup(i + 1, members.ToImmutableList()));
-        }
-
-        _viewModel.Groups.Clear();
-        foreach (var group in newGroups)
-        {
-            _viewModel.Groups.Add(group);
-        }
-
-        _viewModel.StatusMessage = $"Created {newGroups.Count} even group(s)";
-
-        Dispatcher.UIThread.Post(RefreshGroups);
-    }
-
     private void RefreshGroups()
     {
         if (_groupsPanel == null) return;
@@ -209,8 +145,8 @@ public class GroupMakerView : UserControl
     {
         var groupBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#26262B")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#26262B"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16),
@@ -232,13 +168,13 @@ public class GroupMakerView : UserControl
             Text = title.ToUpperInvariant(),
             FontWeight = FontWeight.Bold,
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#4ADE80"))
+            Foreground = AppTheme.Brush(AppTheme.AccentInk)
         });
 
         stack.Children.Add(new Border
         {
             Height = 1,
-            Background = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#323238"),
             Margin = new Thickness(0, 2)
         });
 
@@ -251,7 +187,7 @@ public class GroupMakerView : UserControl
             {
                 Text = member.ToString(),
                 FontSize = 13,
-                Foreground = Brushes.White
+                Foreground = AppTheme.Brush(AppTheme.Ink)
             });
         }
 
@@ -261,7 +197,7 @@ public class GroupMakerView : UserControl
             {
                 Text = "No members",
                 FontSize = 13,
-                Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"))
+                Foreground = AppTheme.Brush("#9CA3AF")
             });
         }
 

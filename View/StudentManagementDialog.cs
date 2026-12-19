@@ -1,20 +1,29 @@
 using System;
+using System.Collections.Specialized;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using ClassAideApp.Model;
 using ClassAideApp.ViewModel;
+
+namespace ClassAideApp.View;
 
 public class StudentManagementDialog : Window
 {
     private readonly TaskCompletionSource<bool> _tcs = new();
     private readonly Course _course;
     private readonly ClassViewModel _viewModel;
+
+    private TextBlock _countText = null!;
+    private TextBlock _emptyText = null!;
 
     public StudentManagementDialog(Course course, ClassViewModel viewModel)
     {
@@ -28,10 +37,28 @@ public class StudentManagementDialog : Window
         MinWidth = 680;
         MinHeight = 520;
         CanResize = true;
+        ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#2D2D30"));
+        Background = AppTheme.Brush(AppTheme.DialogBg);
+        Styles.Add(AppTheme.Create());
 
         Content = BuildUI();
+
+        if (_viewModel.Students is INotifyCollectionChanged students)
+        {
+            NotifyCollectionChangedEventHandler onChanged = (_, _) => Dispatcher.UIThread.Post(UpdateRosterState);
+            students.CollectionChanged += onChanged;
+            Closed += (_, _) => students.CollectionChanged -= onChanged;
+        }
+
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Finish(true);
+            }
+        };
 
         Opened += async (_, _) =>
         {
@@ -39,12 +66,15 @@ public class StudentManagementDialog : Window
             {
                 _viewModel.SelectedCourse = _course;
                 await _viewModel.WaitForPendingLoadsAsync();
+                UpdateRosterState();
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Failed to load students: {ex}");
             }
         };
+
+        Closed += (_, _) => _tcs.TrySetResult(true);
     }
 
     public Task<bool> ShowDialogAsync(Window parent)
@@ -56,9 +86,22 @@ public class StudentManagementDialog : Window
         catch (Exception ex)
         {
             Console.Error.WriteLine($"ShowDialog failed: {ex.Message}");
-            _tcs.TrySetResult(false);
+            _tcs.TrySetResult(true);
         }
         return _tcs.Task;
+    }
+
+    private void Finish(bool result)
+    {
+        _tcs.TrySetResult(result);
+        Close();
+    }
+
+    private void UpdateRosterState()
+    {
+        int count = _viewModel.Students?.Count ?? 0;
+        _countText.Text = count == 1 ? "1 student enrolled" : $"{count} students enrolled";
+        _emptyText.IsVisible = count == 0;
     }
 
     private Control BuildUI()
@@ -66,21 +109,27 @@ public class StudentManagementDialog : Window
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, Auto, *, Auto"),
-            Margin = new Thickness(20)
+            Margin = new Thickness(24)
         };
 
-        var titleText = new TextBlock
+        _countText = new TextBlock
         {
-            Text = $"{_course.Code} — Student Roster",
-            FontSize = 18,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
-            Margin = new Thickness(0, 0, 0, 14)
+            FontSize = 12.5,
+            Foreground = AppTheme.Brush(AppTheme.Muted)
         };
-        Grid.SetRow(titleText, 0);
-        rootGrid.Children.Add(titleText);
 
-        Control inputSection = BuildInputRow(out var studentNumberInput, out var firstNameInput, out var middleInput, out var lastNameInput, out var addBtn);
+        var header = AppTheme.Heading($"{_course.Code} — Student Roster");
+        header.Children.Add(_countText);
+        header.Margin = new Thickness(0, 0, 0, 16);
+        Grid.SetRow(header, 0);
+        rootGrid.Children.Add(header);
+
+        Control inputSection = BuildInputRow(
+            out var studentNumberInput,
+            out var firstNameInput,
+            out var middleInput,
+            out var lastNameInput,
+            out var addBtn);
         Grid.SetRow(inputSection, 1);
         rootGrid.Children.Add(inputSection);
 
@@ -92,7 +141,7 @@ public class StudentManagementDialog : Window
         Grid.SetRow(footerSection, 3);
         rootGrid.Children.Add(footerSection);
 
-        addBtn.Click += async (_, _) =>
+        async Task AddStudentFromInputsAsync()
         {
             _viewModel.NewStudentNumber = studentNumberInput.Text?.Trim() ?? string.Empty;
             _viewModel.NewFirstName = firstNameInput.Text?.Trim() ?? string.Empty;
@@ -107,8 +156,23 @@ public class StudentManagementDialog : Window
                 firstNameInput.Text = string.Empty;
                 middleInput.Text = string.Empty;
                 lastNameInput.Text = string.Empty;
+                studentNumberInput.Focus();
             }
-        };
+        }
+
+        addBtn.Click += async (_, _) => await AddStudentFromInputsAsync();
+
+        foreach (var box in new[] { studentNumberInput, firstNameInput, middleInput, lastNameInput })
+        {
+            box.KeyDown += async (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                await AddStudentFromInputsAsync();
+            };
+        }
+
+        Opened += (_, _) => studentNumberInput.Focus();
 
         return rootGrid;
     }
@@ -123,63 +187,41 @@ public class StudentManagementDialog : Window
         var inputGrid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("1.2*, 1.3*, 0.7*, 1.3*, Auto"),
+            ColumnSpacing = 8,
             Margin = new Thickness(0, 0, 0, 14)
         };
 
-        studentNumberInput = CreateInputBox("Student #", new Thickness(0, 0, 8, 0));
+        studentNumberInput = AppTheme.Input("Student #");
         Grid.SetColumn(studentNumberInput, 0);
         inputGrid.Children.Add(studentNumberInput);
 
-        firstNameInput = CreateInputBox("First Name", new Thickness(0, 0, 8, 0));
+        firstNameInput = AppTheme.Input("First name");
         Grid.SetColumn(firstNameInput, 1);
         inputGrid.Children.Add(firstNameInput);
 
-        middleInput = CreateInputBox("M.I.", new Thickness(0, 0, 8, 0));
+        middleInput = AppTheme.Input("M.I.");
         Grid.SetColumn(middleInput, 2);
         inputGrid.Children.Add(middleInput);
 
-        lastNameInput = CreateInputBox("Last Name", new Thickness(0, 0, 8, 0));
+        lastNameInput = AppTheme.Input("Last name");
         Grid.SetColumn(lastNameInput, 3);
         inputGrid.Children.Add(lastNameInput);
 
-        addBtn = new Button
-        {
-            Content = "+ Add",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8),
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        addBtn = AppTheme.Btn("+ Add", "primary");
+        addBtn.VerticalAlignment = VerticalAlignment.Stretch;
         Grid.SetColumn(addBtn, 4);
         inputGrid.Children.Add(addBtn);
 
         return inputGrid;
     }
 
-    private static TextBox CreateInputBox(string placeholder, Thickness margin)
-    {
-        return new TextBox
-        {
-            PlaceholderText = placeholder,
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#A0A0A0")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8),
-            Margin = margin
-        };
-    }
-
     private Control BuildStudentList()
     {
         var studentList = new ListBox
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
+            Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8),
+            Padding = new Thickness(0),
             ItemsSource = _viewModel.Students,
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
@@ -190,6 +232,7 @@ public class StudentManagementDialog : Window
         var itemStyle = new Style(x => x.OfType<ListBoxItem>());
         itemStyle.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         itemStyle.Setters.Add(new Setter(PaddingProperty, new Thickness(0)));
+        itemStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0)));
         studentList.Styles.Add(itemStyle);
 
         studentList.ItemTemplate = new FuncDataTemplate<Student>((student, _) =>
@@ -198,97 +241,91 @@ public class StudentManagementDialog : Window
             return BuildStudentRow(student);
         });
 
-        return studentList;
+        _emptyText = new TextBlock
+        {
+            Text = "No students yet. Add the first one above.",
+            FontSize = 13.5,
+            Foreground = AppTheme.Brush(AppTheme.Muted),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false
+        };
+
+        var listFrame = new Border
+        {
+            Background = AppTheme.Brush("#1C1C20"),
+            BorderBrush = AppTheme.Brush(AppTheme.Line),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8),
+            Child = new Grid { Children = { _emptyText, studentList } }
+        };
+
+        return listFrame;
     }
 
     private Control BuildStudentRow(Student student)
     {
-        var rowBorder = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8),
-            Margin = new Thickness(0, 0, 0, 6)
-        };
-
         var rowGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*, Auto")
+            ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto"),
+            ColumnSpacing = 14
         };
+
+        var numberBlock = new TextBlock
+        {
+            Text = student.StudentNumber,
+            Width = 110,
+            FontSize = 12.5,
+            Foreground = AppTheme.Brush(AppTheme.Muted),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(numberBlock, 0);
+        rowGrid.Children.Add(numberBlock);
 
         var nameBlock = new TextBlock
         {
-            Text = $"{student.StudentNumber} — {student}",
-            Foreground = Brushes.White,
+            Text = student.ToString(),
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             FontSize = 14,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
         };
-        Grid.SetColumn(nameBlock, 0);
+        Grid.SetColumn(nameBlock, 1);
         rowGrid.Children.Add(nameBlock);
 
-        var removeBtn = new Button
-        {
-            Content = "⌧",
-            Width = 28,
-            Height = 28,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Color.Parse("#FF4C4C")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(4),
-            VerticalAlignment = VerticalAlignment.Center,
-            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
-        };
-        removeBtn.Click += async (_, _) => await _viewModel.RemoveStudentAsync(student);
+        var removeBtn = AppTheme.Btn("Remove", "danger-ghost", new Thickness(10, 5));
+        removeBtn.FontSize = 12;
 
-        Grid.SetColumn(removeBtn, 1);
+        // List items carry a Student as DataContext, so point the binding at the view model.
+        removeBtn[!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
+        {
+            Source = _viewModel
+        };
+        ToolTip.SetTip(removeBtn, "Students can't be removed while a saved session is open");
+        ToolTip.SetShowOnDisabled(removeBtn, true);
+        removeBtn.Click += async (_, _) => await _viewModel.RemoveStudentAsync(student);
+        Grid.SetColumn(removeBtn, 2);
         rowGrid.Children.Add(removeBtn);
 
-        rowBorder.Child = rowGrid;
-        return rowBorder;
+        return new Border
+        {
+            Background = AppTheme.Brush(AppTheme.Raised),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 8),
+            Margin = new Thickness(0, 0, 0, 6),
+            Child = rowGrid
+        };
     }
 
     private Control BuildFooterButtons()
     {
-        var buttonRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 10,
-            Margin = new Thickness(0, 14, 0, 0)
-        };
+        // Students are added and removed immediately, so there is nothing to cancel.
+        var doneBtn = AppTheme.Btn("Done", "primary", new Thickness(24, 8));
+        doneBtn.Click += (_, _) => Finish(true);
 
-        var cancelBtn = new Button
-        {
-            Content = "Cancel",
-            Padding = new Thickness(18, 8),
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6)
-        };
-        cancelBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(false);
-            Close();
-        };
-
-        var doneBtn = new Button
-        {
-            Content = "Done",
-            Padding = new Thickness(18, 8),
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6)
-        };
-        doneBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(true);
-            Close();
-        };
-
-        buttonRow.Children.Add(cancelBtn);
-        buttonRow.Children.Add(doneBtn);
-
-        return buttonRow;
+        var row = AppTheme.ButtonRow(doneBtn);
+        row.Margin = new Thickness(0, 16, 0, 0);
+        return row;
     }
 }

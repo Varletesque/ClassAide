@@ -1,7 +1,7 @@
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Media;
 using ClassAideApp.Model;
 
@@ -10,105 +10,82 @@ namespace ClassAideApp.View;
 public class AddCourseDialog : Window
 {
     private readonly TaskCompletionSource<Course?> _tcs = new();
+    private readonly TextBox _codeBox;
+    private readonly TextBox _nameBox;
+    private readonly TextBlock _errorText;
 
     public AddCourseDialog()
     {
-        Title = "Add New Course";
-        Width = 380;
-        Height = 270;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        CanResize = false;
-        Background = new SolidColorBrush(Color.Parse("#252528"));
+        AppTheme.ConfigureDialog(this, "Add New Course", 400);
 
-        var panel = new StackPanel
-        {
-            Margin = new Thickness(22),
-            Spacing = 10
-        };
+        _codeBox = AppTheme.Input("e.g., CS101");
+        _nameBox = AppTheme.Input("e.g., Software Development");
 
-        var codeBox = new TextBox
+        _errorText = new TextBlock
         {
-            PlaceholderText = "Course Code (e.g., CS101)",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
-
-        var nameBox = new TextBox
-        {
-            PlaceholderText = "Course Name (e.g., Software Dev)",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
-
-        var errorText = new TextBlock
-        {
-            Text = string.Empty,
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
+            Foreground = AppTheme.Brush(AppTheme.DangerInk),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0),
             IsVisible = false
         };
+        _codeBox.TextChanged += (_, _) => _errorText.IsVisible = false;
+        _nameBox.TextChanged += (_, _) => _errorText.IsVisible = false;
 
-        var buttonRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 8,
-            Margin = new Thickness(0, 8, 0, 0)
-        };
+        var cancelBtn = AppTheme.Btn("Cancel");
+        cancelBtn.Click += (_, _) => Finish(null);
 
-        var cancelBtn = new Button
-        {
-            Content = "Cancel",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 8)
-        };
-        cancelBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(null);
-            Close();
-        };
+        var saveBtn = AppTheme.Btn("Save Course", "primary");
+        saveBtn.Click += (_, _) => TrySave();
 
-        var saveBtn = new Button
+        Content = new StackPanel
         {
-            Content = "Save",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8)
-        };
-        saveBtn.Click += (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(codeBox.Text) || string.IsNullOrWhiteSpace(nameBox.Text))
+            Margin = new Thickness(24),
+            Children =
             {
-                errorText.Text = "Both course code and course name are required.";
-                errorText.IsVisible = true;
-                return;
+                AppTheme.Heading("Add New Course", "The code and name appear in your class list."),
+                AppTheme.FieldGroup("Course Code", _codeBox),
+                AppTheme.FieldGroup("Course Name", _nameBox),
+                _errorText,
+                AppTheme.ButtonRow(cancelBtn, saveBtn)
             }
-
-            var newCourse = new Course(codeBox.Text.Trim(), nameBox.Text.Trim());
-            _tcs.TrySetResult(newCourse);
-            Close();
         };
 
-        buttonRow.Children.Add(cancelBtn);
-        buttonRow.Children.Add(saveBtn);
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Finish(null);
+            }
+            else if (e.Key == Key.Enter && e.Source is TextBox)
+            {
+                e.Handled = true;
+                TrySave();
+            }
+        };
 
-        panel.Children.Add(new TextBlock { Text = "Course Code", Foreground = Brushes.White, FontWeight = FontWeight.SemiBold });
-        panel.Children.Add(codeBox);
-        panel.Children.Add(new TextBlock { Text = "Course Name", Foreground = Brushes.White, FontWeight = FontWeight.SemiBold });
-        panel.Children.Add(nameBox);
-        panel.Children.Add(errorText);
-        panel.Children.Add(buttonRow);
-
-        Content = panel;
+        Opened += (_, _) => _codeBox.Focus();
         Closed += (_, _) => _tcs.TrySetResult(null);
+    }
+
+    private void TrySave()
+    {
+        if (string.IsNullOrWhiteSpace(_codeBox.Text) || string.IsNullOrWhiteSpace(_nameBox.Text))
+        {
+            _errorText.Text = "Enter both a course code and a course name.";
+            _errorText.IsVisible = true;
+            (string.IsNullOrWhiteSpace(_codeBox.Text) ? _codeBox : _nameBox).Focus();
+            return;
+        }
+
+        Finish(new Course(_codeBox.Text.Trim(), _nameBox.Text.Trim()));
+    }
+
+    private void Finish(Course? result)
+    {
+        _tcs.TrySetResult(result);
+        Close();
     }
 
     public async Task<Course?> ShowDialogAsync(Window owner)

@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -10,85 +11,82 @@ public class ConfirmDialog : Window
 {
     private readonly TaskCompletionSource<bool> _tcs = new();
 
-    public ConfirmDialog(string title, string message, string confirmText = "Confirm", bool isDestructive = true)
+    public ConfirmDialog(
+        string title,
+        string message,
+        string confirmText = "Confirm",
+        bool isDestructive = true,
+        string cancelText = "Cancel")
     {
-        Title = title;
-        Width = 400;
-        Height = 200;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        CanResize = false;
-        Background = new SolidColorBrush(Color.Parse("#252528"));
+        AppTheme.ConfigureDialog(this, title, 420);
 
-        var titleBlock = new TextBlock
+        var marker = new Border
         {
-            Text = title,
-            FontSize = 17,
-            FontWeight = FontWeight.Bold,
-            Foreground = isDestructive
-                ? new SolidColorBrush(Color.Parse("#FF5252"))
-                : Brushes.White
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = AppTheme.Brush(isDestructive ? AppTheme.DangerInk : AppTheme.AccentInk)
+        };
+
+        var headingRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Children =
+            {
+                marker,
+                new TextBlock
+                {
+                    Text = title,
+                    FontSize = 17,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = AppTheme.Brush(AppTheme.Ink),
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            }
         };
 
         var messageBlock = new TextBlock
         {
             Text = message,
             FontSize = 13.5,
-            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB")),
+            LineHeight = 20,
+            Foreground = AppTheme.Brush(AppTheme.InkSoft),
             TextWrapping = TextWrapping.Wrap
         };
 
-        var cancelBtn = new Button
+        var cancelBtn = AppTheme.Btn(cancelText);
+        cancelBtn.Click += (_, _) => Finish(false);
+
+        var confirmBtn = AppTheme.Btn(confirmText, isDestructive ? "danger" : "primary");
+        confirmBtn.Click += (_, _) => Finish(true);
+
+        Content = new StackPanel
         {
-            Content = "Cancel",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8)
-        };
-        cancelBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(false);
-            Close();
+            Margin = new Thickness(24),
+            Spacing = 12,
+            Children = { headingRow, messageBlock, AppTheme.ButtonRow(cancelBtn, confirmBtn) }
         };
 
-        var confirmBtn = new Button
+        KeyDown += (_, e) =>
         {
-            Content = confirmText,
-            Background = isDestructive
-                ? new SolidColorBrush(Color.Parse("#C62828"))
-                : new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8)
-        };
-        confirmBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(true);
-            Close();
-        };
-
-        var buttonRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 10,
-            Margin = new Thickness(0, 8, 0, 0)
-        };
-        buttonRow.Children.Add(cancelBtn);
-        buttonRow.Children.Add(confirmBtn);
-
-        Content = new Border
-        {
-            Padding = new Thickness(22),
-            Child = new StackPanel
+            if (e.Key == Key.Escape)
             {
-                Spacing = 12,
-                Children = { titleBlock, messageBlock, buttonRow }
+                e.Handled = true;
+                Finish(false);
             }
         };
 
+        // Destructive actions start on Cancel so a stray Enter cannot delete anything.
+        Opened += (_, _) => (isDestructive ? cancelBtn : confirmBtn).Focus();
         Closed += (_, _) => _tcs.TrySetResult(false);
+    }
+
+    private void Finish(bool result)
+    {
+        _tcs.TrySetResult(result);
+        Close();
     }
 
     public async Task<bool> ShowDialogAsync(Window owner)

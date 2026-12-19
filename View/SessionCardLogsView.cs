@@ -73,20 +73,13 @@ public class SessionLogsView : UserControl
             Text = "Activity History",
             FontSize = 16,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             VerticalAlignment = VerticalAlignment.Center
         });
 
-        var clearBtn = new Button
-        {
-            Content = "Clear History",
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.SemiBold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 7),
-            FontSize = 12
-        };
+        var clearBtn = AppTheme.Btn("Clear History", "danger-ghost", new Thickness(12, 7));
+        clearBtn.FontSize = 12;
+        ToolTip.SetTip(clearBtn, "Clears the activity history of every date in this course");
         clearBtn.Click += async (_, _) =>
         {
             var owner = TopLevel.GetTopLevel(this) as Window;
@@ -94,7 +87,7 @@ public class SessionLogsView : UserControl
             {
                 var confirm = new ConfirmDialog(
                     "Clear Activity History",
-                    "Clear all recorded activity logs for this course?",
+                    "This clears the activity history of every date in this course, not only the date shown here. This cannot be undone.",
                     "Clear History",
                     isDestructive: true);
                 if (!await confirm.ShowDialogAsync(owner))
@@ -114,7 +107,7 @@ public class SessionLogsView : UserControl
         _emptyLogsText = new TextBlock
         {
             Text = "No activity recorded yet.",
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Foreground = AppTheme.Brush("#9CA3AF"),
             FontSize = 13.5,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -176,8 +169,8 @@ public class SessionLogsView : UserControl
 
         var cardBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 12)
@@ -198,7 +191,7 @@ public class SessionLogsView : UserControl
         leftStack.Children.Add(new TextBlock
         {
             Text = $"[{typeTag}]",
-            Foreground = new SolidColorBrush(Color.Parse("#4ADE80")),
+            Foreground = AppTheme.Brush("#4ADE80"),
             FontWeight = FontWeight.Bold,
             FontSize = 12.5,
             VerticalAlignment = VerticalAlignment.Center
@@ -207,7 +200,7 @@ public class SessionLogsView : UserControl
         leftStack.Children.Add(new TextBlock
         {
             Text = description,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap
@@ -219,7 +212,7 @@ public class SessionLogsView : UserControl
         var timeBlock = new TextBlock
         {
             Text = timestamp,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Foreground = AppTheme.Brush("#9CA3AF"),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };

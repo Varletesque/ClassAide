@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -28,14 +29,14 @@ public sealed class StatusBanner : Border
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
 
-    Transitions = new Transitions
-    {
-        new DoubleTransition
+        Transitions = new Transitions
         {
-            Property = OpacityProperty,
-            Duration = TimeSpan.FromMilliseconds(350)
-        }
-    };
+            new DoubleTransition
+            {
+                Property = OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(350)
+            }
+        };
 
         _dot = new Ellipse
         {
@@ -68,10 +69,10 @@ public sealed class StatusBanner : Border
     {
         var text = string.IsNullOrWhiteSpace(message) ? "Workspace ready" : message.Trim();
         _label.Text = text;
+        ToolTip.SetTip(this, text);
 
         var resolvedTone = tone ?? InferTone(text);
 
-        // Distinct non-green tones: soft light outline + faded/muted foreground
         var (bg, border, fg, dot) = resolvedTone switch
         {
             StatusTone.Info    => ("#1B2230", "#7AA2F766", "#B4C6FC", "#7AA2F7"),
@@ -80,20 +81,25 @@ public sealed class StatusBanner : Border
             _                  => ("#202127", "#A1A1AA55", "#C4C7D0", "#9CA3AF")
         };
 
-        Background = new SolidColorBrush(Color.Parse(bg));
-        BorderBrush = new SolidColorBrush(Color.Parse(border));
-        _label.Foreground = new SolidColorBrush(Color.Parse(fg));
-        _dot.Fill = new SolidColorBrush(Color.Parse(dot));
+        Background = AppTheme.Brush(bg);
+        BorderBrush = AppTheme.Brush(border);
+        _label.Foreground = AppTheme.Brush(fg);
+        _dot.Fill = AppTheme.Brush(dot);
     }
 
     private static StatusTone InferTone(string text)
     {
         var lower = text.ToLowerInvariant();
-        if (lower.Contains("fail") || lower.Contains("error") || lower.Contains("invalid") || lower.Contains("unable"))
+        if (lower.Contains("fail") || lower.Contains("error") || lower.Contains("invalid") || lower.Contains("unable")
+            || lower.Contains("couldn't") || lower.Contains("can't") || lower.Contains("could not"))
             return StatusTone.Error;
-        if (lower.Contains("warn") || lower.Contains("missing") || lower.Contains("no ") || lower.Contains("empty"))
+        if (lower.Contains("warn") || lower.Contains("missing") || lower.Contains("no ") || lower.Contains("empty")
+            || lower.Contains("must be") || lower.Contains("not found") || lower.Contains("already"))
             return StatusTone.Warning;
-        if (lower.Contains("saved") || lower.Contains("added") || lower.Contains("updated") || lower.Contains("loaded") || lower.Contains("created") || lower.Contains("picked"))
+        if (lower.Contains("saved") || lower.Contains("added") || lower.Contains("updated") || lower.Contains("loaded")
+            || lower.Contains("created") || lower.Contains("picked") || lower.Contains("awarded")
+            || lower.Contains("exported") || lower.Contains("cleared") || lower.Contains("deleted")
+            || lower.Contains("removed") || lower.Contains("recorded"))
             return StatusTone.Info;
         return StatusTone.Neutral;
     }

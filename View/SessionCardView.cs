@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -55,12 +56,15 @@ public class SessionCardView : UserControl
         Content = BuildMainLayout();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnRosterCollectionChanged;
         this.DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged -= OnRosterCollectionChanged;
         };
 
         UpdateHeaderDate();
+        UpdateEmptyRoster();
         _logsBodyView.RefreshLogs();
         SetActiveTab("Attendance");
     }
@@ -81,10 +85,15 @@ public class SessionCardView : UserControl
                 _logsBodyView.RefreshLogs();
             });
         }
-        else if (e.PropertyName == nameof(ClassViewModel.AttendanceList))
-        {
-            Dispatcher.UIThread.Post(RefreshStudentList);
-        }
+    }
+
+    private void OnRosterCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        => Dispatcher.UIThread.Post(UpdateEmptyRoster);
+
+    private void UpdateEmptyRoster()
+    {
+        if (_emptyRosterText != null)
+            _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
     }
 
     private void UpdateHeaderDate()
@@ -108,42 +117,26 @@ public class SessionCardView : UserControl
     {
         if (_bodyHost == null) return;
 
-        _attendanceTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
-        _attendanceTabButton.BorderBrush = Brushes.Transparent;
+        AppTheme.SetTabActive(_attendanceTabButton, tabName == "Attendance");
+        AppTheme.SetTabActive(_GroupMakerTabButton, tabName == "GroupMaker");
+        AppTheme.SetTabActive(_pickerTabButton, tabName == "Picker");
+        AppTheme.SetTabActive(_logsTabButton, tabName == "Logs");
 
-        _GroupMakerTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
-        _GroupMakerTabButton.BorderBrush = Brushes.Transparent;
-
-        _pickerTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
-        _pickerTabButton.BorderBrush = Brushes.Transparent;
-
-        _logsTabButton.Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"));
-        _logsTabButton.BorderBrush = Brushes.Transparent;
-
-        if (tabName == "Attendance")
+        switch (tabName)
         {
-            _bodyHost.Content = _attendanceBodyView;
-            _attendanceTabButton.Foreground = Brushes.White;
-            _attendanceTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
-        }
-        else if (tabName == "GroupMaker")
-        {
-            _bodyHost.Content = _groupMakerView;
-            _GroupMakerTabButton.Foreground = Brushes.White;
-            _GroupMakerTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
-        }
-        else if (tabName == "Picker")
-        {
-            _bodyHost.Content = _pickerView;
-            _pickerTabButton.Foreground = Brushes.White;
-            _pickerTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
-        }
-        else if (tabName == "Logs")
-        {
-            _logsBodyView.RefreshLogs();
-            _bodyHost.Content = _logsBodyView;
-            _logsTabButton.Foreground = Brushes.White;
-            _logsTabButton.BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
+            case "Attendance":
+                _bodyHost.Content = _attendanceBodyView;
+                break;
+            case "GroupMaker":
+                _bodyHost.Content = _groupMakerView;
+                break;
+            case "Picker":
+                _bodyHost.Content = _pickerView;
+                break;
+            case "Logs":
+                _logsBodyView.RefreshLogs();
+                _bodyHost.Content = _logsBodyView;
+                break;
         }
     }
 
@@ -152,7 +145,7 @@ public class SessionCardView : UserControl
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, *"),
-            Background = new SolidColorBrush(Color.Parse("#18181B"))
+            Background = AppTheme.Brush("#18181B")
         };
 
         Control topBar = BuildTopBar();
@@ -173,8 +166,8 @@ public class SessionCardView : UserControl
     {
         var topBarContainer = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(28, 16)
         };
@@ -199,31 +192,43 @@ public class SessionCardView : UserControl
             ColumnDefinitions = new ColumnDefinitions("Auto, *, Auto")
         };
 
-        var backToSectionBtn = new Button
-        {
-            Content = "< Back to Section",
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            Padding = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 13
-        };
+        var backToSectionBtn = AppTheme.Btn("\u2039  Back to Section", "ghost", new Thickness(10, 6));
+        backToSectionBtn.FontSize = 13;
+        backToSectionBtn.VerticalAlignment = VerticalAlignment.Center;
         backToSectionBtn.Click += async (_, _) =>
         {
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
+            // Nothing edited: leave straight away, no prompt.
+            if (!_viewModel.HasUnsavedChanges)
             {
-                var confirm = new ConfirmDialog(
-                    "Leave Session",
-                    "Save changes before returning to the section?",
-                    "Save & Leave",
-                    isDestructive: false);
-                if (await confirm.ShowDialogAsync(owner))
-                {
-                    await SaveSessionDataAsync();
-                }
+                _onBackToHistory();
+                return;
             }
-            _onBackToHistory();
+
+            var owner = TopLevel.GetTopLevel(this) as Window;
+            if (owner is null)
+            {
+                _onBackToHistory();
+                return;
+            }
+
+            var choice = await new ChoiceDialog(
+                "Unsaved attendance",
+                "You marked attendance that has not been saved yet. Save it before leaving this session?",
+                primaryText: "Save & Leave",
+                secondaryText: "Discard",
+                cancelText: "Keep Editing").ShowDialogAsync(owner);
+
+            switch (choice)
+            {
+                case ChoiceResult.Primary:
+                    await SaveSessionDataAsync();
+                    _onBackToHistory();
+                    break;
+                case ChoiceResult.Secondary:
+                    _onBackToHistory();
+                    break;
+                // Cancelled (Escape, close button, Keep Editing): stay on the session.
+            }
         };
         Grid.SetColumn(backToSectionBtn, 0);
         headerGrid.Children.Add(backToSectionBtn);
@@ -233,23 +238,16 @@ public class SessionCardView : UserControl
             Text = string.Empty,
             FontSize = 19,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(_courseHeaderText, 1);
         headerGrid.Children.Add(_courseHeaderText);
 
-        var saveCloseBtn = new Button
-        {
-            Content = "SAVE & CLOSE",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8),
-            FontSize = 12
-        };
+        var saveCloseBtn = AppTheme.Btn("SAVE & CLOSE", "primary", new Thickness(16, 9));
+        saveCloseBtn.FontSize = 12;
+        saveCloseBtn.VerticalAlignment = VerticalAlignment.Center;
         saveCloseBtn.Click += async (_, _) =>
         {
             await SaveSessionDataAsync();
@@ -266,20 +264,20 @@ public class SessionCardView : UserControl
         var tabsStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 28,
-            Margin = new Thickness(0, 6, 0, 0)
+            Spacing = 26,
+            Margin = new Thickness(0, 4, 0, 0)
         };
 
-        _attendanceTabButton = CreateTabButton("ATTENDANCE", isDefaultActive: true);
+        _attendanceTabButton = AppTheme.Tab("ATTENDANCE", active: true);
         _attendanceTabButton.Click += (_, _) => SetActiveTab("Attendance");
 
-        _GroupMakerTabButton = CreateTabButton("GROUP MAKER");
+        _GroupMakerTabButton = AppTheme.Tab("GROUP MAKER");
         _GroupMakerTabButton.Click += (_, _) => SetActiveTab("GroupMaker");
 
-        _pickerTabButton = CreateTabButton("PICKER");
+        _pickerTabButton = AppTheme.Tab("PICKER");
         _pickerTabButton.Click += (_, _) => SetActiveTab("Picker");
 
-        _logsTabButton = CreateTabButton("LOGS");
+        _logsTabButton = AppTheme.Tab("LOGS");
         _logsTabButton.Click += (_, _) => SetActiveTab("Logs");
 
         tabsStack.Children.Add(_attendanceTabButton);
@@ -288,21 +286,6 @@ public class SessionCardView : UserControl
         tabsStack.Children.Add(_logsTabButton);
 
         return tabsStack;
-    }
-
-    private static Button CreateTabButton(string title, bool isDefaultActive = false)
-    {
-        return new Button
-        {
-            Content = title,
-            Background = Brushes.Transparent,
-            Foreground = isDefaultActive ? Brushes.White : new SolidColorBrush(Color.Parse("#9CA3AF")),
-            FontWeight = FontWeight.Bold,
-            FontSize = 12,
-            Padding = new Thickness(0, 0, 0, 6),
-            BorderThickness = new Thickness(0, 0, 0, 2.5),
-            BorderBrush = isDefaultActive ? new SolidColorBrush(Color.Parse("#2E7D32")) : Brushes.Transparent
-        };
     }
 
     private Control BuildAttendanceActionBar()
@@ -315,21 +298,19 @@ public class SessionCardView : UserControl
 
         var leftButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
 
-        var markAllPresentBtn = CreateToolbarButton("All Present", "#323237");
+        var markAllPresentBtn = AppTheme.Btn("All Present", "secondary", new Thickness(12, 7));
         markAllPresentBtn.Click += (_, _) =>
         {
             _viewModel.SetAllAttendance(true);
-            RefreshStudentList();
         };
 
-        var markAllAbsentBtn = CreateToolbarButton("All Absent", "#323237");
+        var markAllAbsentBtn = AppTheme.Btn("All Absent", "secondary", new Thickness(12, 7));
         markAllAbsentBtn.Click += (_, _) =>
         {
             _viewModel.SetAllAttendance(false);
-            RefreshStudentList();
         };
 
-        var exportCsvBtn = CreateToolbarButton("Export CSV", "#323237");
+        var exportCsvBtn = AppTheme.Btn("Export CSV", "secondary", new Thickness(12, 7));
         exportCsvBtn.Click += async (_, _) => await ExportAttendanceCsvAsync();
 
         leftButtons.Children.Add(markAllPresentBtn);
@@ -340,7 +321,7 @@ public class SessionCardView : UserControl
 
         _studentCountText = new TextBlock
         {
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -353,7 +334,7 @@ public class SessionCardView : UserControl
         Grid.SetColumn(_studentCountText, 1);
         actionGrid.Children.Add(_studentCountText);
 
-        var addStudentBtn = CreateToolbarButton("+ ADD STUDENT", "#323237");
+        var addStudentBtn = AppTheme.Btn("+ ADD STUDENT", "primary", new Thickness(12, 7));
         addStudentBtn.Click += async (_, _) => await OpenAddStudentDialogAsync();
         Grid.SetColumn(addStudentBtn, 2);
         actionGrid.Children.Add(addStudentBtn);
@@ -407,20 +388,6 @@ public class SessionCardView : UserControl
         }
     }
 
-    private static Button CreateToolbarButton(string label, string hexColor)
-    {
-        return new Button
-        {
-            Content = label,
-            Background = new SolidColorBrush(Color.Parse(hexColor)),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.SemiBold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 7),
-            FontSize = 12
-        };
-    }
-
     private async Task OpenAddStudentDialogAsync()
     {
         Course? selectedCourse = _viewModel.SelectedCourse;
@@ -429,30 +396,11 @@ public class SessionCardView : UserControl
         var parentWindow = TopLevel.GetTopLevel(this) as Window;
         if (parentWindow is null) return;
 
+        // Students are added and removed live, and the attendance draft follows them,
+        // so there is nothing to reload (reloading would throw away unsaved marks).
         var dialog = new StudentManagementDialog(selectedCourse, _viewModel);
-        bool saved = await dialog.ShowDialogAsync(parentWindow);
-
-        if (saved)
-        {
-            _viewModel.StatusMessage = $"Students updated for {selectedCourse.Code}";
-            await _viewModel.WaitForPendingLoadsAsync();
-            await _viewModel.LoadAttendanceAsync();
-            await _viewModel.WaitForPendingLoadsAsync();
-            RefreshStudentList();
-        }
-    }
-
-    private void RefreshStudentList()
-    {
-        if (_studentCardsList == null) return;
-
-        _studentCardsList.ItemsSource = null;
-        _studentCardsList.ItemsSource = _viewModel.AttendanceList;
-
-        if (_emptyRosterText != null)
-        {
-            _emptyRosterText.IsVisible = _viewModel.AttendanceList.Count == 0;
-        }
+        await dialog.ShowDialogAsync(parentWindow);
+        UpdateEmptyRoster();
     }
 
     private Control BuildAttendanceBody()
@@ -470,7 +418,7 @@ public class SessionCardView : UserControl
         _emptyRosterText = new TextBlock
         {
             Text = "No students in this class yet.",
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
             FontSize = 14,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -505,8 +453,8 @@ public class SessionCardView : UserControl
 
         var legendText = new TextBlock
         {
-            Text = "P Present  ·  A Absent",
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+            Text = "P = Present   A = Absent",
+            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
             FontSize = 12,
             Margin = new Thickness(0, 14, 0, 0),
             VerticalAlignment = VerticalAlignment.Center
@@ -521,7 +469,7 @@ public class SessionCardView : UserControl
     {
         var cardBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#26262B")),
+            Background = AppTheme.Brush("#26262B"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 10),
             Margin = new Thickness(0, 0, 0, 6)
@@ -550,22 +498,16 @@ public class SessionCardView : UserControl
 
     private Control BuildRemoveStudentButton(AttendanceItemViewModel item)
     {
-        var removeStudentButton = new Button
-        {
-            Content = "🗑",
-            Width = 32,
-            Height = 30,
-            FontSize = 13,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
-            CornerRadius = new CornerRadius(6),
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
-            [!Button.IsEnabledProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
-        };
+        var removeStudentButton = AppTheme.Btn("\u2715", "danger-ghost", new Thickness(0));
+        removeStudentButton.Width = 30;
+        removeStudentButton.Height = 30;
+        removeStudentButton.FontSize = 12;
+        removeStudentButton.Margin = new Thickness(8, 0, 0, 0);
+        removeStudentButton[!Button.IsEnabledProperty] =
+            new Binding(nameof(ClassViewModel.CanRemoveStudents)) { Source = _viewModel };
 
+        ToolTip.SetTip(removeStudentButton, "Remove from class (not allowed while a saved session is open)");
+        ToolTip.SetShowOnDisabled(removeStudentButton, true);
         removeStudentButton.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -574,18 +516,16 @@ public class SessionCardView : UserControl
             {
                 var confirm = new ConfirmDialog(
                     "Remove Student",
-                    $"Remove {item.DisplayName} from this session?",
+                    $"Remove {item.DisplayName} from this class? They are deleted from the class roster, not just this session.",
                     "Remove",
                     isDestructive: true);
                 if (!await confirm.ShowDialogAsync(owner))
                     return;
             }
 
+            // The view model drops the student from the draft itself; reloading here
+            // would reset every unsaved P/A mark.
             await _viewModel.RemoveStudentAsync(item.Student);
-            await _viewModel.WaitForPendingLoadsAsync();
-            await _viewModel.LoadAttendanceAsync();
-            await _viewModel.WaitForPendingLoadsAsync();
-            RefreshStudentList();
         };
 
         return removeStudentButton;
@@ -597,45 +537,53 @@ public class SessionCardView : UserControl
         {
             Text = item.DisplayName,
             FontSize = 13.5,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             VerticalAlignment = VerticalAlignment.Center
         };
     }
 
     private static Control BuildAttendanceStateBox(AttendanceItemViewModel item)
     {
-        var toggleBtn = new ToggleButton
-        {
-            Width = 36,
-            Height = 30,
-            Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
-            FontSize = 12,
-            FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        // Plain Button, not ToggleButton: ToggleButton's :checked style paints the theme accent
+        // over our colors, which was the stray "selection highlight" on the P/A buttons.
+        var stateBtn = AppTheme.Btn("A", "danger", new Thickness(0));
+        stateBtn.Width = 36;
+        stateBtn.Height = 30;
+        stateBtn.FontSize = 12;
+        stateBtn.VerticalAlignment = VerticalAlignment.Center;
 
         void SyncVisuals()
         {
             bool isPresent = item.IsPresent;
-            toggleBtn.IsChecked = isPresent;
-            toggleBtn.Content = isPresent ? "P" : "A";
-            toggleBtn.Background = new SolidColorBrush(Color.Parse(isPresent ? "#2E7D32" : "#C62828"));
+            stateBtn.Content = isPresent ? "P" : "A";
+            stateBtn.Classes.Remove(isPresent ? "danger" : "primary");
+            if (!stateBtn.Classes.Contains(isPresent ? "primary" : "danger"))
+                stateBtn.Classes.Add(isPresent ? "primary" : "danger");
         }
+
+        void OnItemChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(AttendanceItemViewModel.IsPresent))
+                SyncVisuals();
+        }
+
+        // Follow the item so "All Present / All Absent" updates rows in place (no list rebuild,
+        // so the scroll position is kept). Subscribe only while the row is on screen.
+        stateBtn.AttachedToVisualTree += (_, _) =>
+        {
+            item.PropertyChanged += OnItemChanged;
+            SyncVisuals();
+        };
+        stateBtn.DetachedFromVisualTree += (_, _) => item.PropertyChanged -= OnItemChanged;
 
         SyncVisuals();
 
-        // Flip state in place without resetting ListBox scroll position
-        toggleBtn.Click += (_, e) =>
+        stateBtn.Click += (_, e) =>
         {
             e.Handled = true;
-            item.IsPresent = !item.IsPresent;
-            SyncVisuals();
+            item.Toggle();
         };
 
-        return toggleBtn;
+        return stateBtn;
     }
 }

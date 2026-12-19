@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -11,100 +12,101 @@ namespace ClassAideApp.View;
 public class CreateSessionDialog : Window
 {
     private readonly TaskCompletionSource<string?> _tcs = new();
+    private readonly TextBox _dateBox;
+    private readonly TextBlock _errorText;
 
     public CreateSessionDialog()
     {
-        Title = "New Session";
-        Width = 340;
-        Height = 215;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        CanResize = false;
-        Background = new SolidColorBrush(Color.Parse("#252528"));
+        AppTheme.ConfigureDialog(this, "New Session", 380);
 
-        var panel = new StackPanel
-        {
-            Margin = new Thickness(22),
-            Spacing = 12
-        };
+        _dateBox = AppTheme.Input("yyyy-MM-dd", Format(DateTime.Today));
 
-        panel.Children.Add(new TextBlock
+        _errorText = new TextBlock
         {
-            Text = "Session date (yyyy-MM-dd):",
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.SemiBold
-        });
-
-        var dateBox = new TextBox
-        {
-            Text = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
-        panel.Children.Add(dateBox);
-
-        var errorText = new TextBlock
-        {
-            Text = string.Empty,
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
+            Foreground = AppTheme.Brush(AppTheme.DangerInk),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0),
             IsVisible = false
         };
-        panel.Children.Add(errorText);
+        _dateBox.TextChanged += (_, _) => _errorText.IsVisible = false;
 
-        var buttonRow = new StackPanel
+        var todayBtn = AppTheme.Btn("Today", "ghost", new Thickness(10, 5));
+        todayBtn.Click += (_, _) => _dateBox.Text = Format(DateTime.Today);
+
+        var yesterdayBtn = AppTheme.Btn("Yesterday", "ghost", new Thickness(10, 5));
+        yesterdayBtn.Click += (_, _) => _dateBox.Text = Format(DateTime.Today.AddDays(-1));
+
+        var quickPicks = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 8
+            Spacing = 6,
+            Margin = new Thickness(0, 8, 0, 0),
+            Children = { todayBtn, yesterdayBtn }
         };
 
-        var cancelBtn = new Button
-        {
-            Content = "Cancel",
-            Background = new SolidColorBrush(Color.Parse("#3A3A3D")),
-            Foreground = Brushes.White,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 8)
-        };
-        cancelBtn.Click += (_, _) =>
-        {
-            _tcs.TrySetResult(null);
-            Close();
-        };
+        var cancelBtn = AppTheme.Btn("Cancel");
+        cancelBtn.Click += (_, _) => Finish(null);
 
-        var confirmBtn = new Button
+        var confirmBtn = AppTheme.Btn("Create Session", "primary");
+        confirmBtn.Click += (_, _) => TryConfirm();
+
+        Content = new StackPanel
         {
-            Content = "Confirm",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(16, 8)
-        };
-        confirmBtn.Click += (_, _) =>
-        {
-            var raw = dateBox.Text?.Trim() ?? string.Empty;
-            if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
-                || DateTime.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.None, out parsed))
+            Margin = new Thickness(24),
+            Children =
             {
-                _tcs.TrySetResult(parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                Close();
-            }
-            else
-            {
-                errorText.Text = "Enter a valid date (e.g., 2026-12-14).";
-                errorText.IsVisible = true;
+                AppTheme.Heading("New Session", "Each session is a dated record of attendance, groups and picks."),
+                AppTheme.FieldGroup("Session date (yyyy-MM-dd)", _dateBox),
+                quickPicks,
+                _errorText,
+                AppTheme.ButtonRow(cancelBtn, confirmBtn)
             }
         };
 
-        buttonRow.Children.Add(cancelBtn);
-        buttonRow.Children.Add(confirmBtn);
-        panel.Children.Add(buttonRow);
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Finish(null);
+            }
+            else if (e.Key == Key.Enter && e.Source is TextBox)
+            {
+                e.Handled = true;
+                TryConfirm();
+            }
+        };
 
-        Content = panel;
+        Opened += (_, _) =>
+        {
+            _dateBox.Focus();
+            _dateBox.SelectAll();
+        };
         Closed += (_, _) => _tcs.TrySetResult(null);
+    }
+
+    private static string Format(DateTime date) =>
+        date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private void TryConfirm()
+    {
+        string raw = _dateBox.Text?.Trim() ?? string.Empty;
+        if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            || DateTime.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.None, out parsed))
+        {
+            Finish(Format(parsed));
+            return;
+        }
+
+        _errorText.Text = "Enter a valid date, for example 2026-12-14.";
+        _errorText.IsVisible = true;
+    }
+
+    private void Finish(string? result)
+    {
+        _tcs.TrySetResult(result);
+        Close();
     }
 
     public async Task<string?> ShowDialogAsync(Window owner)

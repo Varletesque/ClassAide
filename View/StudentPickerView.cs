@@ -19,15 +19,31 @@ public class StudentPickerView : UserControl
     private readonly ClassViewModel _viewModel;
     private readonly Random _rng = new();
 
+    private DispatcherTimer? _shuffleTimer;
+    private DispatcherTimer? _slideTimer;
+    private bool _isShuffling;
+    private bool _isAwarding;
+    private int _shuffleStep;
+    private int _totalShuffleSteps;
+    private Student? _targetStudent;
+    private List<Student> _shufflePool = new();
+
     private StackPanel _recentPicksPanel = null!;
     private Border _pickerCard = null!;
     private Border _spotlightBadge = null!;
     private TextBlock _spotlightBadgeText = null!;
+    private TranslateTransform _pickedTextTransform = null!;
     private TextBlock _pickedLabel = null!;
     private TextBlock _subStatusLabel = null!;
     private NumericUpDown _pointsInput = null!;
+    private Button _pickBtn = null!;
     private Button _confirmBtn = null!;
+    private Button _resetPoolBtn = null!;
+    private readonly HashSet<int> _awardedIds = new();
     private Student? _currentlyPickedStudent;
+
+    private double _slideOffsetX;
+    private double _slideTargetX;
 
     private readonly List<RecentPickEntry> _recentPicks = new();
     private readonly Dictionary<int, int> _studentPoints = new();
@@ -40,7 +56,11 @@ public class StudentPickerView : UserControl
         Content = BuildLayout();
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        this.DetachedFromVisualTree += (_, _) => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        this.DetachedFromVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            StopShuffleAnimation(resetButtons: true);
+        };
 
         ResetPickerState();
         RefreshRecentPicks();
@@ -52,8 +72,10 @@ public class StudentPickerView : UserControl
         {
             Dispatcher.UIThread.Post(() =>
             {
+                StopShuffleAnimation(resetButtons: false);
                 _studentPoints.Clear();
                 _recentPicks.Clear();
+                _awardedIds.Clear();
                 ResetPickerState();
                 RefreshRecentPicks();
             });
@@ -81,15 +103,15 @@ public class StudentPickerView : UserControl
             Text = "Selected for Recitation",
             FontSize = 12,
             FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.Parse("#4ADE80")),
+            Foreground = AppTheme.Brush("#4ADE80"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
 
         _spotlightBadge = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#1B3A24")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2E7D32")),
+            Background = AppTheme.Brush("#1B3A24"),
+            BorderBrush = AppTheme.Brush("#2E7D32"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(16),
             Padding = new Thickness(14, 5),
@@ -98,22 +120,33 @@ public class StudentPickerView : UserControl
             Child = _spotlightBadgeText
         };
 
+        _pickedTextTransform = new TranslateTransform(0, 0);
+
         _pickedLabel = new TextBlock
         {
             Text = "READY",
             FontSize = 30,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
+            TextWrapping = TextWrapping.Wrap,
+            RenderTransform = _pickedTextTransform
+        };
+
+        var carouselViewport = new Border
+        {
+            ClipToBounds = true,
+            Padding = new Thickness(48, 2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = _pickedLabel
         };
 
         _subStatusLabel = new TextBlock
         {
             Text = "Pick a present student for recitation",
             FontSize = 13.5,
-            Foreground = new SolidColorBrush(Color.Parse("#8E9299")),
+            Foreground = AppTheme.Brush("#8E9299"),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center
         };
@@ -125,13 +158,13 @@ public class StudentPickerView : UserControl
         };
 
         cardContent.Children.Add(_spotlightBadge);
-        cardContent.Children.Add(_pickedLabel);
+        cardContent.Children.Add(carouselViewport);
         cardContent.Children.Add(_subStatusLabel);
 
         _pickerCard = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#404540")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#404540"),
             BorderThickness = new Thickness(1.25),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(48, 28),
@@ -152,7 +185,7 @@ public class StudentPickerView : UserControl
         pointsRow.Children.Add(new TextBlock
         {
             Text = "Points to award:",
-            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB")),
+            Foreground = AppTheme.Brush("#D1D5DB"),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13.5
         });
@@ -164,8 +197,8 @@ public class StudentPickerView : UserControl
             Maximum = 100,
             Increment = 1,
             Width = 110,
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = Brushes.White
+            Background = AppTheme.Brush(AppTheme.Field),
+            Foreground = AppTheme.Brush(AppTheme.Ink)
         };
         pointsRow.Children.Add(_pointsInput);
 
@@ -178,33 +211,28 @@ public class StudentPickerView : UserControl
             HorizontalAlignment = HorizontalAlignment.Center
         };
 
-        var pickBtn = new Button
-        {
-            Content = "PICK RANDOM STUDENT",
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(20, 11),
-            FontSize = 12
-        };
-        pickBtn.Click += (_, _) => PickRandomStudent();
+        _pickBtn = AppTheme.Btn("PICK RANDOM STUDENT", "secondary", new Thickness(20, 11));
+        _pickBtn.FontSize = 12;
+        _pickBtn.Click += (_, _) => StartShuffleAnimation();
 
-        _confirmBtn = new Button
-        {
-            Content = "CONFIRM & AWARD",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(20, 11),
-            FontSize = 12,
-            IsEnabled = false
-        };
+        _confirmBtn = AppTheme.Btn("CONFIRM & AWARD", "primary", new Thickness(20, 11));
+        _confirmBtn.FontSize = 12;
+        _confirmBtn.IsEnabled = false;
         _confirmBtn.Click += async (_, _) => await ConfirmAndAwardPointsAsync();
 
-        buttonsRow.Children.Add(pickBtn);
+        _resetPoolBtn = AppTheme.Btn("RESET POOL", "ghost", new Thickness(14, 11));
+        _resetPoolBtn.FontSize = 12;
+        ToolTip.SetTip(_resetPoolBtn, "Make every present student eligible to be picked again");
+        _resetPoolBtn.Click += (_, _) =>
+        {
+            _awardedIds.Clear();
+            ResetPickerState();
+            _viewModel.StatusMessage = "Reset picker";
+        };
+
+        buttonsRow.Children.Add(_pickBtn);
         buttonsRow.Children.Add(_confirmBtn);
+        buttonsRow.Children.Add(_resetPoolBtn);
 
         mainArea.Children.Add(buttonsRow);
 
@@ -213,7 +241,7 @@ public class StudentPickerView : UserControl
 
         var sidebar = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
+            Background = AppTheme.Brush("#222226"),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(18)
         };
@@ -226,7 +254,7 @@ public class StudentPickerView : UserControl
             FontWeight = FontWeight.Bold,
             FontSize = 12,
             LetterSpacing = 0.5,
-            Foreground = new SolidColorBrush(Color.Parse("#D1D5DB"))
+            Foreground = AppTheme.Brush("#D1D5DB")
         });
 
         _recentPicksPanel = new StackPanel { Spacing = 10 };
@@ -245,78 +273,247 @@ public class StudentPickerView : UserControl
         return rootGrid;
     }
 
-    private void PickRandomStudent()
+    private void StartShuffleAnimation()
     {
-        var presentStudents = _viewModel.AttendanceList
+        if (_isShuffling || _isAwarding) return;
+
+        var allPresent = _viewModel.AttendanceList
             .Where(a => a.IsPresent)
             .Select(a => a.Student)
             .ToList();
+
+        // Students already awarded this session sit out until the pool is reset.
+        var presentStudents = allPresent.Where(st => !_awardedIds.Contains(st.ID)).ToList();
 
         if (presentStudents.Count == 0)
         {
             _currentlyPickedStudent = null;
             _spotlightBadge.IsVisible = false;
-            _pickedLabel.Text = "NO PRESENT STUDENTS";
-            _subStatusLabel.Text = "Mark students as Present in Attendance first";
+            _pickedLabel.Text = allPresent.Count == 0 ? "NO PRESENT STUDENTS" : "EVERYONE HAS BEEN PICKED";
+            _subStatusLabel.Text = allPresent.Count == 0
+                ? "Mark students as Present in Attendance first"
+                : "Press RESET POOL to start a new round";
+            _pickerCard.BorderBrush = AppTheme.Brush("#404540");
             _confirmBtn.IsEnabled = false;
+            SetOffsetX(0);
             return;
         }
 
-        _currentlyPickedStudent = presentStudents[_rng.Next(presentStudents.Count)];
-        _spotlightBadge.IsVisible = true;
-        _pickedLabel.Text = $"{_currentlyPickedStudent.LastName}, {_currentlyPickedStudent.FirstName}";
+        StopShuffleAnimation(resetButtons: false);
 
-        string studentNo = _currentlyPickedStudent.StudentNumber?.Trim() ?? string.Empty;
+        _isShuffling = true;
+        _currentlyPickedStudent = null;
+        _shufflePool = presentStudents;
+        _targetStudent = presentStudents[_rng.Next(presentStudents.Count)];
+        _shuffleStep = 0;
+        _totalShuffleSteps = Math.Max(14, Math.Min(26, presentStudents.Count * 4 + 12));
+
+        _pickBtn.IsEnabled = false;
+        _confirmBtn.IsEnabled = false;
+        _pointsInput.IsEnabled = false;
+
+        _spotlightBadge.IsVisible = true;
+        _spotlightBadge.Background = AppTheme.Brush("#1F2937");
+        _spotlightBadge.BorderBrush = AppTheme.Brush("#4B5563");
+        _spotlightBadgeText.Foreground = AppTheme.Brush("#93C5FD");
+        _spotlightBadgeText.Text = "Shuffling Present Students...";
+        _pickerCard.BorderBrush = AppTheme.Brush("#4ADE80");
+        _subStatusLabel.Text = "Shuffling present students...";
+
+        SetOffsetX(0);
+        _pickedLabel.Text = $"{_shufflePool[0].LastName}, {_shufflePool[0].FirstName}";
+        _slideTargetX = 0;
+
+        _slideTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        _slideTimer.Tick += OnSlideTick;
+        _slideTimer.Start();
+
+        _shuffleTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(55)
+        };
+        _shuffleTimer.Tick += OnShuffleTick;
+        _shuffleTimer.Start();
+    }
+
+    private void OnSlideTick(object? sender, EventArgs e)
+    {
+        double diff = _slideTargetX - _slideOffsetX;
+        if (Math.Abs(diff) < 0.6)
+        {
+            SetOffsetX(_slideTargetX);
+            return;
+        }
+
+        SetOffsetX(_slideOffsetX + diff * 0.42);
+    }
+
+    private void OnShuffleTick(object? sender, EventArgs e)
+    {
+        if (!_isShuffling || _shufflePool.Count == 0 || _targetStudent == null)
+        {
+            StopShuffleAnimation(resetButtons: true);
+            return;
+        }
+
+        _shuffleStep++;
+
+        if (_shuffleStep >= _totalShuffleSteps)
+        {
+            var finalStudent = _targetStudent;
+            StopShuffleAnimation(resetButtons: true);
+            ApplyFinalPickedStudent(finalStudent);
+            return;
+        }
+
+        Student previewStudent = (_shuffleStep == _totalShuffleSteps - 1)
+            ? _targetStudent
+            : _shufflePool[_rng.Next(_shufflePool.Count)];
+
+        SetOffsetX(44);
+        _pickedLabel.Text = $"{previewStudent.LastName}, {previewStudent.FirstName}";
+        _slideTargetX = 0;
+
+        double progress = (double)_shuffleStep / _totalShuffleSteps;
+        int nextIntervalMs = progress switch
+        {
+            < 0.45 => 55,
+            < 0.70 => 85,
+            < 0.88 => 125,
+            _ => 185
+        };
+
+        if (_shuffleTimer != null && (int)_shuffleTimer.Interval.TotalMilliseconds != nextIntervalMs)
+        {
+            _shuffleTimer.Interval = TimeSpan.FromMilliseconds(nextIntervalMs);
+        }
+    }
+
+    private void ApplyFinalPickedStudent(Student student)
+    {
+        _currentlyPickedStudent = student;
+
+        _spotlightBadge.IsVisible = true;
+        _spotlightBadge.Background = AppTheme.Brush("#1B3A24");
+        _spotlightBadge.BorderBrush = AppTheme.Brush("#2E7D32");
+        _spotlightBadgeText.Foreground = AppTheme.Brush("#4ADE80");
+        _spotlightBadgeText.Text = "Selected for Recitation";
+        _pickerCard.BorderBrush = AppTheme.Brush("#2E7D32");
+
+        SetOffsetX(0);
+        _pickedLabel.Text = $"{student.LastName}, {student.FirstName}";
+
+        string studentNo = student.StudentNumber?.Trim() ?? string.Empty;
         string courseCode = _viewModel.SelectedCourse?.Code?.Trim() ?? string.Empty;
 
         if (!string.IsNullOrEmpty(studentNo) && !string.IsNullOrEmpty(courseCode))
-            _subStatusLabel.Text = $"Student No. {studentNo} · {courseCode}";
+            _subStatusLabel.Text = $"Student Number: {studentNo} | {courseCode}";
         else if (!string.IsNullOrEmpty(studentNo))
-            _subStatusLabel.Text = $"Student No. {studentNo}";
+            _subStatusLabel.Text = $"Student Number: {studentNo}";
         else
             _subStatusLabel.Text = courseCode;
 
         _confirmBtn.IsEnabled = true;
     }
 
+    private void StopShuffleAnimation(bool resetButtons)
+    {
+        if (_shuffleTimer != null)
+        {
+            _shuffleTimer.Stop();
+            _shuffleTimer.Tick -= OnShuffleTick;
+            _shuffleTimer = null;
+        }
+
+        if (_slideTimer != null)
+        {
+            _slideTimer.Stop();
+            _slideTimer.Tick -= OnSlideTick;
+            _slideTimer = null;
+        }
+
+        _isShuffling = false;
+        _shufflePool.Clear();
+        _targetStudent = null;
+        _slideTargetX = 0;
+        SetOffsetX(0);
+
+        if (resetButtons && _pickBtn != null && _pointsInput != null)
+        {
+            _pickBtn.IsEnabled = true;
+            _pointsInput.IsEnabled = true;
+        }
+    }
+
+    private void SetOffsetX(double x)
+    {
+        _slideOffsetX = x;
+        if (_pickedTextTransform != null)
+        {
+            _pickedTextTransform.X = x;
+        }
+    }
+
     private async System.Threading.Tasks.Task ConfirmAndAwardPointsAsync()
     {
-        if (_currentlyPickedStudent == null) return;
+        if (_currentlyPickedStudent == null || _isShuffling || _isAwarding) return;
 
-        var pickedStudent = _currentlyPickedStudent;
-        int pointsToAward = (int)(_pointsInput.Value ?? 1);
+        _isAwarding = true;
+        _confirmBtn.IsEnabled = false;
+        _pickBtn.IsEnabled = false;
 
-        _studentPoints[pickedStudent.ID] =
-            (_studentPoints.TryGetValue(pickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
-
-        _recentPicks.RemoveAll(p => p.Student.ID == pickedStudent.ID);
-        _recentPicks.Insert(0, new RecentPickEntry(pickedStudent, pointsToAward, DateTime.Now));
-
-        if (_recentPicks.Count > 10)
+        try
         {
-            _recentPicks.RemoveAt(10);
-        }
+            var pickedStudent = _currentlyPickedStudent;
+            _awardedIds.Add(pickedStudent.ID);
+            int pointsToAward = (int)(_pointsInput.Value ?? 1);
 
-        if (_viewModel.SelectedCourse is { } course)
+            _studentPoints[pickedStudent.ID] =
+                (_studentPoints.TryGetValue(pickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
+
+            _recentPicks.RemoveAll(p => p.Student.ID == pickedStudent.ID);
+            _recentPicks.Insert(0, new RecentPickEntry(pickedStudent, pointsToAward, DateTime.Now));
+
+            if (_recentPicks.Count > 10)
+            {
+                _recentPicks.RemoveAt(10);
+            }
+
+            if (_viewModel.SelectedCourse is { } course)
+            {
+                string date = string.IsNullOrWhiteSpace(_viewModel.SelectedDate)
+                    ? DateTime.Today.ToString("yyyy-MM-dd")
+                    : _viewModel.SelectedDate.Trim();
+
+                string summary = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
+                await _viewModel.History.RecordAsync(course.ID, date, "Recitation", summary);
+            }
+
+            _viewModel.StatusMessage = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
+
+            ResetPickerState();
+            RefreshRecentPicks();
+        }
+        finally
         {
-            string date = string.IsNullOrWhiteSpace(_viewModel.SelectedDate)
-                ? DateTime.Today.ToString("yyyy-MM-dd")
-                : _viewModel.SelectedDate.Trim();
-
-            string summary = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
-            await _viewModel.History.RecordAsync(course.ID, date, "Recitation", summary);
+            _isAwarding = false;
+            if (_pickBtn != null) _pickBtn.IsEnabled = true;
         }
-
-        _viewModel.StatusMessage = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
-
-        ResetPickerState();
-        RefreshRecentPicks();
     }
 
     private void ResetPickerState()
     {
+        StopShuffleAnimation(resetButtons: true);
         _currentlyPickedStudent = null;
         _spotlightBadge.IsVisible = false;
+        _spotlightBadge.Background = AppTheme.Brush("#1B3A24");
+        _spotlightBadge.BorderBrush = AppTheme.Brush("#2E7D32");
+        _spotlightBadgeText.Foreground = AppTheme.Brush("#4ADE80");
+        _spotlightBadgeText.Text = "Selected for Recitation";
+        _pickerCard.BorderBrush = AppTheme.Brush("#404540");
         _pickedLabel.Text = "READY";
         _subStatusLabel.Text = "Pick a present student for recitation";
         _confirmBtn.IsEnabled = false;
@@ -333,7 +530,7 @@ public class StudentPickerView : UserControl
             _recentPicksPanel.Children.Add(new TextBlock
             {
                 Text = "No picks yet",
-                Foreground = new SolidColorBrush(Color.Parse("#9CA3AF")),
+                Foreground = AppTheme.Brush("#9CA3AF"),
                 FontSize = 13
             });
             return;
@@ -353,14 +550,14 @@ public class StudentPickerView : UserControl
             {
                 Text = $"{entry.Student.FirstName} {entry.Student.LastName}",
                 FontSize = 13,
-                Foreground = Brushes.White
+                Foreground = AppTheme.Brush(AppTheme.Ink)
             });
 
             logStack.Children.Add(new TextBlock
             {
                 Text = entry.PickedAt.ToString("h:mm tt"),
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"))
+                Foreground = AppTheme.Brush("#9CA3AF")
             });
 
             Grid.SetColumn(logStack, 0);
@@ -369,7 +566,7 @@ public class StudentPickerView : UserControl
             int totalPoints = _studentPoints.TryGetValue(entry.Student.ID, out int pts) ? pts : entry.Points;
             var pointsBadge = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#2E7D32")),
+                Background = AppTheme.Brush("#2E7D32"),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -378,7 +575,7 @@ public class StudentPickerView : UserControl
                     Text = $"{totalPoints} pt{(totalPoints != 1 ? "s" : "")}",
                     FontSize = 12,
                     FontWeight = FontWeight.Bold,
-                    Foreground = Brushes.White
+                    Foreground = AppTheme.Brush(AppTheme.Ink)
                 }
             };
             Grid.SetColumn(pointsBadge, 1);

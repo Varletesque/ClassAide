@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -20,6 +21,7 @@ public class CourseListView : UserControl
     private readonly ClassViewModel _viewModel;
     private ListBox _courseList = null!;
     private TextBox _searchBox = null!;
+    private TextBlock _emptyCoursesText = null!;
 
     public event Action<Course>? CourseSelected;
 
@@ -29,15 +31,20 @@ public class CourseListView : UserControl
         DataContext = _viewModel;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Courses.CollectionChanged += (_, _) => Dispatcher.UIThread.Post(ApplyCourseFilter);
+        _viewModel.Courses.CollectionChanged += OnCoursesCollectionChanged;
 
         this.DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Courses.CollectionChanged -= OnCoursesCollectionChanged;
         };
 
         Content = BuildSidebarLayout();
+        ApplyCourseFilter();
     }
+
+    private void OnCoursesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        => Dispatcher.UIThread.Post(ApplyCourseFilter);
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -52,24 +59,30 @@ public class CourseListView : UserControl
         if (_courseList is null) return;
 
         string query = _searchBox?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
-        if (string.IsNullOrEmpty(query))
-        {
-            _courseList.ItemsSource = _viewModel.Courses;
-            return;
-        }
+        var filtered = string.IsNullOrEmpty(query)
+            ? _viewModel.Courses.ToList()
+            : _viewModel.Courses
+                .Where(c => c.Code.ToLowerInvariant().Contains(query)
+                         || c.Name.ToLowerInvariant().Contains(query))
+                .ToList();
 
-        _courseList.ItemsSource = _viewModel.Courses
-            .Where(c => c.Code.ToLowerInvariant().Contains(query)
-                     || c.Name.ToLowerInvariant().Contains(query))
-            .ToList();
+        _courseList.ItemsSource = filtered;
+
+        if (_emptyCoursesText is not null)
+        {
+            _emptyCoursesText.Text = string.IsNullOrEmpty(query)
+                ? "No classes added yet. Click + ADD CLASS to create one."
+                : "No matching classes found.";
+            _emptyCoursesText.IsVisible = filtered.Count == 0;
+        }
     }
 
     private Control BuildSidebarLayout()
     {
         var outerBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#222226")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#323238")),
+            Background = AppTheme.Brush("#222226"),
+            BorderBrush = AppTheme.Brush("#323238"),
             BorderThickness = new Thickness(0, 0, 1, 0)
         };
 
@@ -108,29 +121,21 @@ public class CourseListView : UserControl
             Text = "MY CLASSES",
             FontWeight = FontWeight.Bold,
             FontSize = 16,
-            LetterSpacing = 0.5,
-            Foreground = Brushes.White
+            LetterSpacing = 0.6,
+            Foreground = AppTheme.Brush(AppTheme.Ink)
         });
         titleStack.Children.Add(new TextBlock
         {
-            Text = "Offline Classroom Manager",
+            Text = "Manage your classes and sessions",
             FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.Parse("#9CA3AF"))
+            Foreground = AppTheme.Brush("#9CA3AF")
         });
 
         headerStack.Children.Add(titleStack);
 
-        var addButton = new Button
-        {
-            Content = "+ ADD",
-            Background = new SolidColorBrush(Color.Parse("#2E7D32")),
-            Foreground = Brushes.White,
-            FontWeight = FontWeight.Bold,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 8),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center
-        };
+        var addButton = AppTheme.Btn("+ ADD CLASS", "primary", new Thickness(12, 10));
+        addButton.FontSize = 12;
+        addButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         addButton.Click += async (_, _) => await OpenAddCourseDialogAsync();
 
         headerStack.Children.Add(addButton);
@@ -160,27 +165,36 @@ public class CourseListView : UserControl
 
     private Control BuildSearchBox()
     {
-        _searchBox = new TextBox
-        {
-            PlaceholderText = "Search...",
-            Margin = new Thickness(16, 0, 16, 12),
-            Background = new SolidColorBrush(Color.Parse("#323237")),
-            Foreground = Brushes.White,
-            PlaceholderForeground = new SolidColorBrush(Color.Parse("#9CA3AF")),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8)
-        };
+        _searchBox = AppTheme.Input("Search code or name...");
+        _searchBox.Margin = new Thickness(16, 0, 16, 12);
+        _searchBox.Padding = new Thickness(10, 8);
+        _searchBox.FontSize = 12.5;
         _searchBox.TextChanged += (_, _) => ApplyCourseFilter();
         return _searchBox;
     }
 
     private Control BuildCourseListBox()
     {
+        var listHost = new Grid();
+
+        _emptyCoursesText = new TextBlock
+        {
+            Foreground = AppTheme.Brush("#9CA3AF"),
+            FontSize = 12.5,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(20, 24),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsVisible = false
+        };
+        listHost.Children.Add(_emptyCoursesText);
+
         _courseList = new ListBox
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Margin = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(12, 0, 12, 12),
             ItemsSource = _viewModel.Courses,
             ItemsPanel = new FuncTemplate<Panel>(() => new StackPanel())!
         };
@@ -192,6 +206,7 @@ public class CourseListView : UserControl
         itemStretchStyle.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         itemStretchStyle.Setters.Add(new Setter(PaddingProperty, new Thickness(0)));
         itemStretchStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0)));
+        itemStretchStyle.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
         _courseList.Styles.Add(itemStretchStyle);
 
         _courseList.ItemTemplate = new FuncDataTemplate<Course>((course, _) =>
@@ -200,7 +215,8 @@ public class CourseListView : UserControl
             return BuildCourseCard(course);
         });
 
-        return _courseList;
+        listHost.Children.Add(_courseList);
+        return listHost;
     }
 
     private Control BuildCourseCard(Course course)
@@ -217,33 +233,38 @@ public class CourseListView : UserControl
             Orientation = Orientation.Vertical,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0),
-            Spacing = 2
+            Spacing = 3
         };
 
         infoStack.Children.Add(new TextBlock
         {
-            Text = $"{course.Code} | {course.Name}",
+            Text = course.Code,
             FontWeight = FontWeight.Bold,
+            FontSize = 12,
+            LetterSpacing = 0.4,
+            Foreground = isSelected
+                ? AppTheme.Brush("#4ADE80")
+                : AppTheme.Brush("#9CA3AF")
+        });
+
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = course.Name,
+            FontWeight = FontWeight.SemiBold,
             FontSize = 13.5,
-            Foreground = Brushes.White,
+            Foreground = AppTheme.Brush(AppTheme.Ink),
             TextWrapping = TextWrapping.Wrap
         });
 
         Grid.SetColumn(infoStack, 0);
         cardGrid.Children.Add(infoStack);
 
-        var deleteBtn = new Button
-        {
-            Content = "🗑",
-            Width = 30,
-            Height = 30,
-            Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#FF5252")),
-            CornerRadius = new CornerRadius(6),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
+        var deleteBtn = AppTheme.Btn("\u2715", "danger-ghost", new Thickness(0));
+        deleteBtn.Width = 28;
+        deleteBtn.Height = 28;
+        deleteBtn.FontSize = 12;
+        deleteBtn.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(deleteBtn, "Delete course");
         deleteBtn.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -272,20 +293,26 @@ public class CourseListView : UserControl
         Grid.SetColumn(deleteBtn, 1);
         cardGrid.Children.Add(deleteBtn);
 
+        var normalBg = AppTheme.Brush(isSelected ? "#1E2E23" : "#2C2C31");
+        var hoverBg = AppTheme.Brush(isSelected ? "#24382A" : "#34343B");
+
         var cardBorder = new Border
         {
-            MinHeight = 58,
-            Background = new SolidColorBrush(Color.Parse("#2C2C31")),
+            MinHeight = 62,
+            Background = normalBg,
             BorderBrush = isSelected
-                ? new SolidColorBrush(Color.Parse("#2E7D32"))
-                : Brushes.Transparent,
-            BorderThickness = new Thickness(isSelected ? 1.5 : 0),
+                ? AppTheme.Brush("#2E7D32")
+                : AppTheme.Brush("#35353C"),
+            BorderThickness = new Thickness(isSelected ? 1.5 : 1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(14, 10),
             Margin = new Thickness(0, 0, 0, 8),
             Cursor = new Cursor(StandardCursorType.Hand),
             Child = cardGrid
         };
+
+        cardBorder.PointerEntered += (_, _) => cardBorder.Background = hoverBg;
+        cardBorder.PointerExited += (_, _) => cardBorder.Background = normalBg;
 
         cardBorder.PointerPressed += async (_, e) =>
         {
