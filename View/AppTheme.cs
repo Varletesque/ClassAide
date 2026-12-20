@@ -81,7 +81,7 @@ public static class AppTheme
     {
         var styles = new Styles();
         AddButtonKind(styles, "primary", Primary, PrimaryHover, PrimaryInk, borderHex: "#7FE8A3", hoverBorderHex: "#B2F5C8");
-        AddButtonKind(styles, "secondary", "#17302A", "#1F4239", Ink, borderHex: "#2F5248", hoverBorderHex: Accent);
+        AddButtonKind(styles, "secondary", "#275349", "#1F4239", Ink, borderHex: "#2F5248", hoverBorderHex: Accent);
         AddButtonKind(styles, "danger", Danger, DangerHover, "#FFFFFF", borderHex: "#FDA4AF", hoverBorderHex: "#FECDD3");
         AddButtonKind(styles, "success", Success, SuccessHover, "#FFFFFF", borderHex: "#6EE7C8", hoverBorderHex: "#B3F5E6");
         AddButtonKind(styles, "ghost", "#00000000", "#162A23", Muted, Ink);
