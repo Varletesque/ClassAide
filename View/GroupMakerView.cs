@@ -28,16 +28,22 @@ public class GroupMakerView : UserControl
 
         Content = BuildLayout();
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Groups.CollectionChanged += OnGroupsCollectionChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.Groups.CollectionChanged -= OnGroupsCollectionChanged;
 
-        this.DetachedFromVisualTree += (_, _) =>
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.Groups.CollectionChanged += OnGroupsCollectionChanged;
+
+            RefreshGroups();
+        };
+
+        DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.Groups.CollectionChanged -= OnGroupsCollectionChanged;
         };
-
-        RefreshGroups();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -96,7 +102,19 @@ public class GroupMakerView : UserControl
         };
 
         var generateBtn = AppTheme.Btn("Generate Groups", "primary");
-        generateBtn.Click += (_, _) => _viewModel.GenerateGroups();
+            generateBtn.Click += async (_, _) =>
+            {
+                try
+                {
+                    await _viewModel.WaitForPendingLoadsAsync();
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex);
+                }
+
+                _viewModel.GenerateGroups();
+            };
 
         var clearBtn = AppTheme.Btn("Clear");
         clearBtn.Click += (_, _) =>

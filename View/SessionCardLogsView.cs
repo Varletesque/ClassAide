@@ -29,13 +29,15 @@ public class SessionLogsView : UserControl
 
         Content = BuildLayout();
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.ActivityLogs.CollectionChanged += OnActivityLogsCollectionChanged;
-
-        this.DetachedFromVisualTree += (_, _) =>
+        AttachedToVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.ActivityLogs.CollectionChanged -= OnActivityLogsCollectionChanged;
+
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.ActivityLogs.CollectionChanged += OnActivityLogsCollectionChanged;
+
+            RefreshLogs();
         };
 
         RefreshLogs();
@@ -158,7 +160,6 @@ public class SessionLogsView : UserControl
     {
         await _viewModel.ClearActivityLogsAsync();
         _viewModel.StatusMessage = "Activity history cleared";
-        RefreshLogs();
     }
 
     private static Control BuildLogCard(ActivityLog log)
