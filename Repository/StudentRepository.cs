@@ -13,8 +13,7 @@ public class StudentRepository : IStudentRepository
     public List<Student> GetAllStudentsFromCourse(int courseId)
     {
         var students = new List<Student>();
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             SELECT s.id, s.student_number, s.first_name, s.middle_name, s.last_name
@@ -47,8 +46,7 @@ public class StudentRepository : IStudentRepository
 
     public StudentResult AddStudentToCourse(int courseId, Student student)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
         using var tx = conn.BeginTransaction();
 
         string studentNumber = student.StudentNumber.Trim();
@@ -114,8 +112,7 @@ public class StudentRepository : IStudentRepository
 
     public bool DeleteStudentFromCourse(int courseId, int studentId)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             DELETE FROM course_students

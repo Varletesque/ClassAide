@@ -15,8 +15,7 @@ public class ActivityLogRepository : IActivityLogRepository
         if (courseId <= 0) return new List<ActivityLog>();
 
         var logs = new List<ActivityLog>();
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             SELECT id, course_id, date, activity_type, summary, created_at
@@ -61,8 +60,7 @@ public class ActivityLogRepository : IActivityLogRepository
             ? DateTime.Now.ToString("HH:mm")
             : entry.CreatedAt.Trim();
 
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             INSERT INTO activity_logs (course_id, date, activity_type, summary, created_at)
@@ -83,8 +81,7 @@ public class ActivityLogRepository : IActivityLogRepository
     {
         if (courseId <= 0) return false;
 
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             DELETE FROM activity_logs
