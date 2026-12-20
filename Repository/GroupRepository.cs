@@ -12,8 +12,7 @@ public class GroupRepository : IGroupRepository
 
     public List<StudentGroup> GetGroupsForCourse(int courseId)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand("""
             SELECT
@@ -75,8 +74,7 @@ public class GroupRepository : IGroupRepository
 
     public List<StudentGroup> SaveGroupsForCourse(int courseId, IReadOnlyList<StudentGroup> groups)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
         using var tx = conn.BeginTransaction();
 
         using (var deleteCmd = new SqliteCommand(
@@ -131,8 +129,7 @@ public class GroupRepository : IGroupRepository
 
     public bool DeleteGroupsForCourse(int courseId)
     {
-        using var conn = new SqliteConnection(_connString);
-        conn.Open();
+        using var conn = SqliteConnectionHelper.Open(_connString);
 
         using var cmd = new SqliteCommand(
             "DELETE FROM student_groups WHERE course_id = $courseId;", conn);

@@ -13,21 +13,9 @@ public class AttendanceRepository : IAttendanceRepository
         _connectionString = connectionString;
     }
 
-    private SqliteConnection OpenConnection()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys = ON;";
-        pragma.ExecuteNonQuery();
-
-        return connection;
-    }
-
     public List<Session> GetSessionsForCourse(int courseId)
     {
-        using var connection = OpenConnection();
+        using var connection = SqliteConnectionHelper.Open(_connectionString);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, course_id, date
@@ -57,7 +45,7 @@ public class AttendanceRepository : IAttendanceRepository
 
     public Session? GetSessionByDate(int courseId, string date)
     {
-        using var connection = OpenConnection();
+        using var connection = SqliteConnectionHelper.Open(_connectionString);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, course_id, date
@@ -82,7 +70,7 @@ public class AttendanceRepository : IAttendanceRepository
 
     public List<StudentAttendance> GetAttendanceForSession(int sessionId)
     {
-        using var connection = OpenConnection();
+        using var connection = SqliteConnectionHelper.Open(_connectionString);
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT s.id, s.student_number, s.first_name, s.middle_name, s.last_name, a.present
@@ -121,7 +109,7 @@ public class AttendanceRepository : IAttendanceRepository
 
     public Session SaveAttendance(int courseId, string date, IEnumerable<StudentAttendance> records)
     {
-        using var connection = OpenConnection();
+        using var connection = SqliteConnectionHelper.Open(_connectionString);
         using var transaction = connection.BeginTransaction();
 
         int sessionId;
@@ -176,7 +164,7 @@ public class AttendanceRepository : IAttendanceRepository
 
     public bool DeleteSession(int sessionId)
     {
-        using var connection = OpenConnection();
+        using var connection = SqliteConnectionHelper.Open(_connectionString);
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM sessions WHERE id = @sessionId;";
         command.Parameters.AddWithValue("@sessionId", sessionId);
