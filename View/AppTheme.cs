@@ -20,25 +20,41 @@ namespace ClassAideApp.View;
 public static class AppTheme
 {
     // Surfaces
-    public const string Canvas = "#18181B";
-    public const string Surface = "#222226";
-    public const string Raised = "#26262B";
-    public const string Field = "#2C2C31";
-    public const string Line = "#323238";
-    public const string DialogBg = "#202024";
+    public const string Canvas = "#08110E";
+    public const string Surface = "#0D1915";
+    public const string Raised = "#11201B";
+    public const string Field = "#162A23";
+    public const string Line = "#1F3830";
+    public const string DialogBg = "#0B1511";
 
     // Text
-    public const string Ink = "#F4F4F5";
-    public const string InkSoft = "#D1D5DB";
-    public const string Muted = "#9CA3AF";
+    public const string Ink = "#F2FBF8";
+    public const string InkSoft = "#D3EBE3";
+    public const string Muted = "#8FB3A8";
 
-    // Accent and danger
-    public const string Accent = "#2E7D32";
-    public const string AccentHover = "#388E3C";
-    public const string AccentInk = "#4ADE80";
-    public const string Danger = "#C62828";
-    public const string DangerHover = "#D32F2F";
-    public const string DangerInk = "#F87171";
+    // Primary (leaf green): the one main action on a screen, and the active tab underline.
+    // Leaf green sampled from the ClassAide logo books, popping against the deep pine-green surfaces.
+    public const string Primary = "#1dab4c";
+    public const string PrimaryHover = "#248545";
+    public const string PrimaryInk = "#04210F";       // dark text on leaf green
+
+    // Accent (mint): selection, focus, links and highlights
+    public const string Accent = "#5EEAD4";
+    public const string AccentHover = "#8FF3E3";
+    public const string AccentInk = "#99F6E4";
+    public const string AccentSoft = "#12332D";       // selected card background
+    public const string AccentSoftHover = "#18403A";  // selected card hover
+
+    // Success (logo teal): reserved for "present" and awarded points, so green always means "good"
+    public const string Success = "#0E9C80";
+    public const string SuccessHover = "#13B894";
+    public const string SuccessInk = "#6EE7C8";
+    public const string SuccessSoft = "#0F3B33";
+
+    // Danger
+    public const string Danger = "#F43F5E";
+    public const string DangerHover = "#FB566F";
+    public const string DangerInk = "#FDA4AF";
 
     private static readonly Dictionary<string, IBrush> Cache = new();
     private static readonly object CacheLock = new();
@@ -58,21 +74,22 @@ public static class AppTheme
     }
 
     /// <summary>
-    /// Button kinds: primary, secondary, danger, ghost, danger-ghost.
+    /// Button kinds: primary, secondary, success, danger, ghost, danger-ghost.
     /// Use <c>button.Classes.Add("primary")</c> or <see cref="Btn"/>.
     /// </summary>
     public static Styles Create()
     {
         var styles = new Styles();
-        AddButtonKind(styles, "primary", Accent, AccentHover, "#FFFFFF");
-        AddButtonKind(styles, "secondary", "#323237", "#3E3E45", Ink);
-        AddButtonKind(styles, "danger", Danger, DangerHover, "#FFFFFF");
-        AddButtonKind(styles, "ghost", "#00000000", "#2C2C31", Muted);
-        AddButtonKind(styles, "danger-ghost", "#00000000", "#3A2226", DangerInk);
+        AddButtonKind(styles, "primary", Primary, PrimaryHover, PrimaryInk, borderHex: "#7FE8A3", hoverBorderHex: "#B2F5C8");
+        AddButtonKind(styles, "secondary", "#17302A", "#1F4239", Ink, borderHex: "#2F5248", hoverBorderHex: Accent);
+        AddButtonKind(styles, "danger", Danger, DangerHover, "#FFFFFF", borderHex: "#FDA4AF", hoverBorderHex: "#FECDD3");
+        AddButtonKind(styles, "success", Success, SuccessHover, "#FFFFFF", borderHex: "#6EE7C8", hoverBorderHex: "#B3F5E6");
+        AddButtonKind(styles, "ghost", "#00000000", "#162A23", Muted, Ink);
+        AddButtonKind(styles, "danger-ghost", "#00000000", "#3A1722", DangerInk);
 
         // Tabs: no background change, only the text brightens. The active tab swaps to tab-active.
         AddButtonKind(styles, "tab", "#00000000", "#00000000", Muted, Ink);
-        AddButtonKind(styles, "tab-active", "#00000000", "#00000000", Ink, Ink, Accent);
+        AddButtonKind(styles, "tab-active", "#00000000", "#00000000", Ink, Ink, Primary);
 
         AddNoSelectionHighlight(styles);
         return styles;
@@ -112,12 +129,18 @@ public static class AppTheme
 
     private static void AddButtonKind(
         Styles styles, string kind, string normal, string hover, string foreground, string? hoverForeground = null,
-        string? borderHex = null)
+        string? borderHex = null, string? hoverBorderHex = null)
     {
         hoverForeground ??= foreground;
         var rest = new Style(x => x.OfType<Button>().Class(kind));
         rest.Setters.Add(new Setter(TemplatedControl.BackgroundProperty, Brush(normal)));
         rest.Setters.Add(new Setter(TemplatedControl.ForegroundProperty, Brush(foreground)));
+        // Filled kinds get a light 1px edge so each one reads as its own shape, not just a colour.
+        if (hoverBorderHex is not null && borderHex is not null)
+        {
+            rest.Setters.Add(new Setter(TemplatedControl.BorderBrushProperty, Brush(borderHex)));
+            rest.Setters.Add(new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)));
+        }
         rest.Setters.Add(new Setter(InputElement.CursorProperty, new Cursor(StandardCursorType.Hand)));
         styles.Add(rest);
 
@@ -127,7 +150,7 @@ public static class AppTheme
                 .Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"));
             over.Setters.Add(new Setter(ContentPresenter.BackgroundProperty, Brush(hover)));
             over.Setters.Add(new Setter(ContentPresenter.BorderBrushProperty,
-                borderHex is null ? Brushes.Transparent : Brush(borderHex)));
+                (hoverBorderHex ?? borderHex) is { } hb ? Brush(hb) : Brushes.Transparent));
             over.Setters.Add(new Setter(ContentPresenter.ForegroundProperty, Brush(hoverForeground)));
             styles.Add(over);
         }
@@ -139,7 +162,7 @@ public static class AppTheme
         {
             Content = text,
             FontSize = 12.5,
-            FontWeight = kind is "primary" or "danger" ? FontWeight.Bold : FontWeight.SemiBold,
+            FontWeight = kind is "primary" or "danger" or "success" ? FontWeight.Bold : FontWeight.SemiBold,
             CornerRadius = new CornerRadius(6),
             Padding = padding ?? new Thickness(16, 8),
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -170,7 +193,7 @@ public static class AppTheme
         tab.Classes.Remove("tab");
         tab.Classes.Remove("tab-active");
         tab.Classes.Add(active ? "tab-active" : "tab");
-        tab.BorderBrush = active ? Brush(Accent) : Brushes.Transparent;
+        tab.BorderBrush = active ? Brush(Primary) : Brushes.Transparent;
     }
 
     public static TextBox Input(string placeholder, string? text = null)
@@ -182,7 +205,7 @@ public static class AppTheme
             Background = Brush(Field),
             Foreground = Brush(Ink),
             PlaceholderForeground = Brush(Muted),
-            BorderBrush = Brush("#3A3A42"),
+            BorderBrush = Brush("#2F5248"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(11, 9),

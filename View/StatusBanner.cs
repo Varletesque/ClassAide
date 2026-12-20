@@ -75,10 +75,10 @@ public sealed class StatusBanner : Border
 
         var (bg, border, fg, dot) = resolvedTone switch
         {
-            StatusTone.Info    => ("#1B2230", "#667AA2F7", "#B4C6FC", "#7AA2F7"),
-            StatusTone.Warning => ("#292218", "#66E0AF68", "#E6C896", "#E0AF68"),
-            StatusTone.Error   => ("#2B1A20", "#66F7768E", "#F3A9B5", "#F7768E"),
-            _                  => ("#202127", "#55A1A1AA", "#C4C7D0", "#9CA3AF")
+            StatusTone.Info    => ("#0F2A27", "#665EEAD4", "#C7FBF1", "#5EEAD4"),
+            StatusTone.Warning => ("#2B2112", "#66F2A94B", "#F6D9A6", "#F2A94B"),
+            StatusTone.Error   => ("#3A1420", "#66FB7185", "#FECDD3", "#FB7185"),
+            _                  => ("#0D1915", "#558FB3A8", "#D3EBE3", "#8FB3A8")
         };
 
         Background = AppTheme.Brush(bg);
@@ -93,7 +93,7 @@ public sealed class StatusBanner : Border
         if (lower.Contains("fail") || lower.Contains("error") || lower.Contains("invalid") || lower.Contains("unable")
             || lower.Contains("couldn't") || lower.Contains("can't") || lower.Contains("could not"))
             return StatusTone.Error;
-        if (lower.Contains("warn") || lower.Contains("missing") || lower.StartsWith("no ")
+        if (lower.Contains("warn") || lower.Contains("missing") || lower.StartsWith("no ", StringComparison.Ordinal) || lower.EndsWith("are empty", StringComparison.Ordinal)
             || lower.Contains("must be") || lower.Contains("not found") || lower.Contains("already"))
             return StatusTone.Warning;
         if (lower.Contains("saved") || lower.Contains("added") || lower.Contains("updated") || lower.Contains("loaded")

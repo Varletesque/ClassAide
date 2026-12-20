@@ -95,8 +95,8 @@ public class CourseListView : UserControl
     {
         var outerBorder = new Border
         {
-            Background = AppTheme.Brush("#222226"),
-            BorderBrush = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#0D1915"),
+            BorderBrush = AppTheme.Brush("#1F3830"),
             BorderThickness = new Thickness(0, 0, 1, 0)
         };
 
@@ -142,12 +142,12 @@ public class CourseListView : UserControl
         {
             Text = "Manage your classes and sessions",
             FontSize = 11.5,
-            Foreground = AppTheme.Brush("#9CA3AF")
+            Foreground = AppTheme.Brush("#8FB3A8")
         });
 
         headerStack.Children.Add(titleStack);
 
-        var addButton = AppTheme.Btn("+ ADD CLASS", "primary", new Thickness(12, 10));
+        var addButton = AppTheme.Btn("+ ADD CLASS", "secondary", new Thickness(12, 10));
         addButton.FontSize = 12;
         addButton.HorizontalAlignment = HorizontalAlignment.Stretch;
         addButton.Click += async (_, _) => await OpenAddCourseDialogAsync();
@@ -193,7 +193,7 @@ public class CourseListView : UserControl
 
         _emptyCoursesText = new TextBlock
         {
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             FontSize = 12.5,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -257,8 +257,8 @@ public class CourseListView : UserControl
             FontSize = 12,
             LetterSpacing = 0.4,
             Foreground = isSelected
-                ? AppTheme.Brush("#4ADE80")
-                : AppTheme.Brush("#9CA3AF")
+                ? AppTheme.Brush(AppTheme.AccentInk)
+                : AppTheme.Brush("#8FB3A8")
         });
 
         infoStack.Children.Add(new TextBlock
@@ -306,16 +306,16 @@ public class CourseListView : UserControl
         Grid.SetColumn(deleteBtn, 1);
         cardGrid.Children.Add(deleteBtn);
 
-        var normalBg = AppTheme.Brush(isSelected ? "#1E2E23" : "#2C2C31");
-        var hoverBg = AppTheme.Brush(isSelected ? "#24382A" : "#34343B");
+        var normalBg = AppTheme.Brush(isSelected ? AppTheme.AccentSoft : "#162A23");
+        var hoverBg = AppTheme.Brush(isSelected ? AppTheme.AccentSoftHover : "#1B3129");
 
         var cardBorder = new Border
         {
             MinHeight = 62,
             Background = normalBg,
             BorderBrush = isSelected
-                ? AppTheme.Brush("#2E7D32")
-                : AppTheme.Brush("#35353C"),
+                ? AppTheme.Brush(AppTheme.Accent)
+                : AppTheme.Brush("#24413A"),
             BorderThickness = new Thickness(isSelected ? 1.5 : 1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(14, 10),

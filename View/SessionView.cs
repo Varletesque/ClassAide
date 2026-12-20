@@ -55,13 +55,20 @@ public class SessionView : UserControl
             },
             onSaveAndClose: async () =>
             {
-                await _viewModel.WaitForPendingLoadsAsync();
+                try
+                {
+                    await _viewModel.WaitForPendingLoadsAsync();
 
-                await _viewModel.LoadSessionsAsync();
-                await _viewModel.WaitForPendingLoadsAsync();
+                    await _viewModel.LoadSessionsAsync();
+                    await _viewModel.WaitForPendingLoadsAsync();
 
-                // Keep other unsaved draft dates; drop only the ones that are now saved.
-                _localDraftSessions.RemoveAll(d => _viewModel.Sessions.Any(s => s.Date == d.Date));
+                    // Keep other unsaved draft dates; drop only the ones that are now saved.
+                    _localDraftSessions.RemoveAll(d => _viewModel.Sessions.Any(s => s.Date == d.Date));
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Save and close error: {ex}");
+                }
 
                 _workspaceHost.Content = _sessionHistoryView;
                 _isRefreshing = false;
@@ -93,7 +100,7 @@ public class SessionView : UserControl
         var shellGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("*, Auto"),
-            Background = AppTheme.Brush("#18181B")
+            Background = AppTheme.Brush("#08110E")
         };
 
         _workspaceHost = new ContentControl
@@ -105,8 +112,8 @@ public class SessionView : UserControl
 
         var statusBar = new Border
         {
-            Background = AppTheme.Brush("#111113"),
-            BorderBrush = AppTheme.Brush("#27272A"),
+            Background = AppTheme.Brush("#050C09"),
+            BorderBrush = AppTheme.Brush("#14251F"),
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(28, 8),
             Child = _statusBanner
@@ -230,11 +237,11 @@ public class SessionView : UserControl
     {
         return new Border
         {
-            Background = AppTheme.Brush("#18181B"),
+            Background = AppTheme.Brush("#08110E"),
             Child = new Border
             {
-                Background = AppTheme.Brush("#222226"),
-                BorderBrush = AppTheme.Brush("#323238"),
+                Background = AppTheme.Brush("#0D1915"),
+                BorderBrush = AppTheme.Brush("#1F3830"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(36, 28),
@@ -256,7 +263,7 @@ public class SessionView : UserControl
                         new TextBlock
                         {
                             Text = "Choose a course to manage sessions, attendance, groups, and recitations",
-                            Foreground = AppTheme.Brush("#9CA3AF"),
+                            Foreground = AppTheme.Brush("#8FB3A8"),
                             HorizontalAlignment = HorizontalAlignment.Center,
                             FontSize = 13.5
                         }
@@ -271,13 +278,13 @@ public class SessionView : UserControl
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, Auto, *"),
-            Background = AppTheme.Brush("#18181B")
+            Background = AppTheme.Brush("#08110E")
         };
 
         var topBarBorder = new Border
         {
-            Background = AppTheme.Brush("#222226"),
-            BorderBrush = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#0D1915"),
+            BorderBrush = AppTheme.Brush("#1F3830"),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(28, 16)
         };
@@ -299,7 +306,7 @@ public class SessionView : UserControl
             FontSize = 13,
             FontWeight = FontWeight.Bold,
             LetterSpacing = 0.5,
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             HorizontalAlignment = HorizontalAlignment.Center
         };
 
@@ -375,7 +382,7 @@ public class SessionView : UserControl
         _historyStatsText = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             FontSize = 12.5
         };
         Grid.SetColumn(_historyStatsText, 1);
@@ -391,7 +398,7 @@ public class SessionView : UserControl
         _emptySessionsText = new TextBlock
         {
             Text = "No sessions yet. Click + NEW SESSION to start a date-stamped record.",
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             FontSize = 13.5,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -419,13 +426,13 @@ public class SessionView : UserControl
 
     private Control BuildSessionCard(Session session, int? presentCount, int? absentCount, int pickCount)
     {
-        var normalBg = AppTheme.Brush("#26262B");
-        var hoverBg = AppTheme.Brush("#2E2E35");
+        var normalBg = AppTheme.Brush("#11201B");
+        var hoverBg = AppTheme.Brush("#173028");
 
         var cardBorder = new Border
         {
             Background = normalBg,
-            BorderBrush = AppTheme.Brush("#34343C"),
+            BorderBrush = AppTheme.Brush("#24413A"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(18, 16),
@@ -458,8 +465,8 @@ public class SessionView : UserControl
 
         var todayBadge = new Border
         {
-            Background = AppTheme.Brush("#1E3A26"),
-            BorderBrush = AppTheme.Brush("#2E7D32"),
+            Background = AppTheme.Brush(AppTheme.AccentSoft),
+            BorderBrush = AppTheme.Brush(AppTheme.Accent),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 2),
@@ -470,7 +477,7 @@ public class SessionView : UserControl
             Child = new TextBlock
             {
                 Text = "Today",
-                Foreground = AppTheme.Brush("#4ADE80"),
+                Foreground = AppTheme.Brush(AppTheme.AccentInk),
                 FontSize = 11,
                 FontWeight = FontWeight.Bold
             }
@@ -546,7 +553,7 @@ public class SessionView : UserControl
         stack.Children.Add(new Border
         {
             Height = 1,
-            Background = AppTheme.Brush("#34343C"),
+            Background = AppTheme.Brush("#24413A"),
             Margin = new Thickness(0, 2)
         });
 

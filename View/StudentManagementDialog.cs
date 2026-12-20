@@ -274,7 +274,7 @@ public class StudentManagementDialog : Window
 
         var listFrame = new Border
         {
-            Background = AppTheme.Brush("#1C1C20"),
+            Background = AppTheme.Brush("#060F0C"),
             BorderBrush = AppTheme.Brush(AppTheme.Line),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),

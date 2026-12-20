@@ -114,7 +114,7 @@ public class SessionLogsView : UserControl
         _emptyLogsText = new TextBlock
         {
             Text = "No activity recorded yet.",
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             FontSize = 13.5,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -176,8 +176,8 @@ public class SessionLogsView : UserControl
 
         var cardBorder = new Border
         {
-            Background = AppTheme.Brush("#222226"),
-            BorderBrush = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#0D1915"),
+            BorderBrush = AppTheme.Brush("#1F3830"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 12)
@@ -200,7 +200,7 @@ public class SessionLogsView : UserControl
         var tagBlock = new TextBlock
         {
             Text = $"[{typeTag}]",
-            Foreground = AppTheme.Brush("#4ADE80"),
+            Foreground = AppTheme.Brush(AppTheme.AccentInk),
             FontWeight = FontWeight.Bold,
             FontSize = 12.5,
             VerticalAlignment = VerticalAlignment.Top
@@ -225,7 +225,7 @@ public class SessionLogsView : UserControl
         var timeBlock = new TextBlock
         {
             Text = timestamp,
-            Foreground = AppTheme.Brush("#9CA3AF"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };

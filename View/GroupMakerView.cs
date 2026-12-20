@@ -170,8 +170,8 @@ public class GroupMakerView : UserControl
     {
         var groupBorder = new Border
         {
-            Background = AppTheme.Brush("#26262B"),
-            BorderBrush = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#11201B"),
+            BorderBrush = AppTheme.Brush("#1F3830"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16),
@@ -199,7 +199,7 @@ public class GroupMakerView : UserControl
         stack.Children.Add(new Border
         {
             Height = 1,
-            Background = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#1F3830"),
             Margin = new Thickness(0, 2)
         });
 
@@ -222,7 +222,7 @@ public class GroupMakerView : UserControl
             {
                 Text = "No members",
                 FontSize = 13,
-                Foreground = AppTheme.Brush("#9CA3AF")
+                Foreground = AppTheme.Brush("#8FB3A8")
             });
         }
 

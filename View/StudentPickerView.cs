@@ -155,15 +155,15 @@ public class StudentPickerView : UserControl
             Text = "Selected for Recitation",
             FontSize = 12,
             FontWeight = FontWeight.SemiBold,
-            Foreground = AppTheme.Brush("#4ADE80"),
+            Foreground = AppTheme.Brush(AppTheme.AccentInk),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
 
         _spotlightBadge = new Border
         {
-            Background = AppTheme.Brush("#1B3A24"),
-            BorderBrush = AppTheme.Brush("#2E7D32"),
+            Background = AppTheme.Brush(AppTheme.AccentSoft),
+            BorderBrush = AppTheme.Brush(AppTheme.Accent),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(16),
             Padding = new Thickness(14, 5),
@@ -198,7 +198,7 @@ public class StudentPickerView : UserControl
         {
             Text = "Pick a present student for recitation",
             FontSize = 13.5,
-            Foreground = AppTheme.Brush("#8E9299"),
+            Foreground = AppTheme.Brush("#8FB3A8"),
             HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center
         };
@@ -215,8 +215,8 @@ public class StudentPickerView : UserControl
 
         _pickerCard = new Border
         {
-            Background = AppTheme.Brush("#222226"),
-            BorderBrush = AppTheme.Brush("#404540"),
+            Background = AppTheme.Brush("#0D1915"),
+            BorderBrush = AppTheme.Brush("#2F5248"),
             BorderThickness = new Thickness(1.25),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(48, 28),
@@ -237,7 +237,7 @@ public class StudentPickerView : UserControl
         pointsRow.Children.Add(new TextBlock
         {
             Text = "Points to award:",
-            Foreground = AppTheme.Brush("#D1D5DB"),
+            Foreground = AppTheme.Brush("#D3EBE3"),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13.5
         });
@@ -294,7 +294,7 @@ public class StudentPickerView : UserControl
 
         var sidebar = new Border
         {
-            Background = AppTheme.Brush("#222226"),
+            Background = AppTheme.Brush("#0D1915"),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(18)
         };
@@ -307,7 +307,7 @@ public class StudentPickerView : UserControl
             FontWeight = FontWeight.Bold,
             FontSize = 12,
             LetterSpacing = 0.5,
-            Foreground = AppTheme.Brush("#D1D5DB")
+            Foreground = AppTheme.Brush("#D3EBE3")
         });
 
         _recentPicksPanel = new StackPanel { Spacing = 10 };
@@ -346,7 +346,7 @@ public class StudentPickerView : UserControl
             _subStatusLabel.Text = allPresent.Count == 0
                 ? "Mark students as Present in Attendance first"
                 : "Press RESET POOL to start a new round";
-            _pickerCard.BorderBrush = AppTheme.Brush("#404540");
+            _pickerCard.BorderBrush = AppTheme.Brush("#2F5248");
             _confirmBtn.IsEnabled = false;
             SetOffsetX(0);
             return;
@@ -366,11 +366,11 @@ public class StudentPickerView : UserControl
         _pointsInput.IsEnabled = false;
 
         _spotlightBadge.IsVisible = true;
-        _spotlightBadge.Background = AppTheme.Brush("#1F2937");
-        _spotlightBadge.BorderBrush = AppTheme.Brush("#4B5563");
-        _spotlightBadgeText.Foreground = AppTheme.Brush("#93C5FD");
+        _spotlightBadge.Background = AppTheme.Brush("#12332D");
+        _spotlightBadge.BorderBrush = AppTheme.Brush("#2F5248");
+        _spotlightBadgeText.Foreground = AppTheme.Brush("#99F6E4");
         _spotlightBadgeText.Text = "Shuffling Present Students...";
-        _pickerCard.BorderBrush = AppTheme.Brush("#4ADE80");
+        _pickerCard.BorderBrush = AppTheme.Brush(AppTheme.AccentInk);
         _subStatusLabel.Text = "";
 
         SetOffsetX(0);
@@ -450,11 +450,11 @@ public class StudentPickerView : UserControl
         _currentlyPickedStudent = student;
 
         _spotlightBadge.IsVisible = true;
-        _spotlightBadge.Background = AppTheme.Brush("#1B3A24");
-        _spotlightBadge.BorderBrush = AppTheme.Brush("#2E7D32");
-        _spotlightBadgeText.Foreground = AppTheme.Brush("#4ADE80");
+        _spotlightBadge.Background = AppTheme.Brush(AppTheme.AccentSoft);
+        _spotlightBadge.BorderBrush = AppTheme.Brush(AppTheme.Accent);
+        _spotlightBadgeText.Foreground = AppTheme.Brush(AppTheme.AccentInk);
         _spotlightBadgeText.Text = "Selected for Recitation";
-        _pickerCard.BorderBrush = AppTheme.Brush("#2E7D32");
+        _pickerCard.BorderBrush = AppTheme.Brush(AppTheme.Accent);
 
         SetOffsetX(0);
         _pickedLabel.Text = $"{student.LastName}, {student.FirstName}";
@@ -567,11 +567,11 @@ public class StudentPickerView : UserControl
         StopShuffleAnimation(resetButtons: true);
         _currentlyPickedStudent = null;
         _spotlightBadge.IsVisible = false;
-        _spotlightBadge.Background = AppTheme.Brush("#1B3A24");
-        _spotlightBadge.BorderBrush = AppTheme.Brush("#2E7D32");
-        _spotlightBadgeText.Foreground = AppTheme.Brush("#4ADE80");
+        _spotlightBadge.Background = AppTheme.Brush(AppTheme.AccentSoft);
+        _spotlightBadge.BorderBrush = AppTheme.Brush(AppTheme.Accent);
+        _spotlightBadgeText.Foreground = AppTheme.Brush(AppTheme.AccentInk);
         _spotlightBadgeText.Text = "Selected for Recitation";
-        _pickerCard.BorderBrush = AppTheme.Brush("#404540");
+        _pickerCard.BorderBrush = AppTheme.Brush("#2F5248");
         _pickedLabel.Text = "READY";
         _subStatusLabel.Text = "Pick a present student for recitation";
         _confirmBtn.IsEnabled = false;
@@ -588,7 +588,7 @@ public class StudentPickerView : UserControl
             _recentPicksPanel.Children.Add(new TextBlock
             {
                 Text = "No picks yet",
-                Foreground = AppTheme.Brush("#9CA3AF"),
+                Foreground = AppTheme.Brush("#8FB3A8"),
                 FontSize = 13
             });
             return;
@@ -615,7 +615,7 @@ public class StudentPickerView : UserControl
             {
                 Text = entry.PickedAt.ToString("h:mm tt"),
                 FontSize = 11.5,
-                Foreground = AppTheme.Brush("#9CA3AF")
+                Foreground = AppTheme.Brush("#8FB3A8")
             });
 
             Grid.SetColumn(logStack, 0);
@@ -624,7 +624,7 @@ public class StudentPickerView : UserControl
             int totalPoints = _studentPoints.TryGetValue(entry.Student.ID, out int pts) ? pts : entry.Points;
             var pointsBadge = new Border
             {
-                Background = AppTheme.Brush("#2E7D32"),
+                Background = AppTheme.Brush(AppTheme.Success),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4),
                 VerticalAlignment = VerticalAlignment.Center,

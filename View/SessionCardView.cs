@@ -175,7 +175,7 @@ public class SessionCardView : UserControl
         var rootGrid = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto, *"),
-            Background = AppTheme.Brush("#18181B")
+            Background = AppTheme.Brush("#08110E")
         };
 
         Control topBar = BuildTopBar();
@@ -196,8 +196,8 @@ public class SessionCardView : UserControl
     {
         var topBarContainer = new Border
         {
-            Background = AppTheme.Brush("#222226"),
-            BorderBrush = AppTheme.Brush("#323238"),
+            Background = AppTheme.Brush("#0D1915"),
+            BorderBrush = AppTheme.Brush("#1F3830"),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(28, 16)
         };
@@ -351,7 +351,7 @@ public class SessionCardView : UserControl
 
         _studentCountText = new TextBlock
         {
-            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
+            Foreground = AppTheme.Brush("#8FB3A8", 0.60),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -438,7 +438,7 @@ public class SessionCardView : UserControl
         _emptyRosterText = new TextBlock
         {
             Text = "No students in this class yet.",
-            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
+            Foreground = AppTheme.Brush("#8FB3A8", 0.60),
             FontSize = 14,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -475,7 +475,7 @@ public class SessionCardView : UserControl
         var legendText = new TextBlock
         {
             Text = "P = Present   A = Absent",
-            Foreground = AppTheme.Brush("#9CA3AF", 0.60),
+            Foreground = AppTheme.Brush("#8FB3A8", 0.60),
             FontSize = 12,
             Margin = new Thickness(0, 14, 0, 0),
             VerticalAlignment = VerticalAlignment.Center
@@ -490,7 +490,7 @@ public class SessionCardView : UserControl
     {
         var cardBorder = new Border
         {
-            Background = AppTheme.Brush("#26262B"),
+            Background = AppTheme.Brush("#11201B"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(16, 10),
             Margin = new Thickness(0, 0, 0, 6)
@@ -576,9 +576,9 @@ public class SessionCardView : UserControl
         {
             bool isPresent = item.IsPresent;
             stateBtn.Content = isPresent ? "P" : "A";
-            stateBtn.Classes.Remove(isPresent ? "danger" : "primary");
-            if (!stateBtn.Classes.Contains(isPresent ? "primary" : "danger"))
-                stateBtn.Classes.Add(isPresent ? "primary" : "danger");
+            stateBtn.Classes.Remove(isPresent ? "danger" : "success");
+            if (!stateBtn.Classes.Contains(isPresent ? "success" : "danger"))
+                stateBtn.Classes.Add(isPresent ? "success" : "danger");
         }
 
         void OnItemChanged(object? sender, PropertyChangedEventArgs e)
