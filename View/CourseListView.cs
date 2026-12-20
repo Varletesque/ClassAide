@@ -269,16 +269,15 @@ public class CourseListView : UserControl
         {
             e.Handled = true;
             var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
-            {
-                var confirm = new ConfirmDialog(
-                    "Delete Course",
-                    $"Delete {course.Code} — {course.Name} and all of its sessions and records?",
-                    "Delete",
-                    isDestructive: true);
-                if (!await confirm.ShowDialogAsync(owner))
-                    return;
-            }
+            if (owner is null) return;
+
+            var confirm = new ConfirmDialog(
+                "Delete Course",
+                $"Delete {course.Code} — {course.Name} and all of its sessions and records?",
+                "Delete",
+                isDestructive: true);
+            if (!await confirm.ShowDialogAsync(owner))
+                return;
 
             try
             {
@@ -317,9 +316,32 @@ public class CourseListView : UserControl
         cardBorder.PointerPressed += async (_, e) =>
         {
             if (e.Source is Button) return;
-            _viewModel.SelectedCourse = course;
-            CourseSelected?.Invoke(course);
-            await _viewModel.WaitForPendingLoadsAsync();
+
+            // Switching classes reloads attendance and throws away unsaved P/A marks.
+            if (_viewModel.HasUnsavedChanges && _viewModel.SelectedCourse?.ID != course.ID)
+            {
+                var owner = TopLevel.GetTopLevel(this) as Window;
+                if (owner is null) return;
+
+                var discard = new ConfirmDialog(
+                    "Discard unsaved attendance?",
+                    "You have attendance marks that are not saved. Switching classes will discard them.",
+                    "Discard and Switch",
+                    isDestructive: true);
+                if (!await discard.ShowDialogAsync(owner))
+                    return;
+            }
+
+            try
+            {
+                _viewModel.SelectedCourse = course;
+                CourseSelected?.Invoke(course);
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                _viewModel.StatusMessage = $"Couldn't open course: {ex.Message}";
+            }
         };
 
         return cardBorder;

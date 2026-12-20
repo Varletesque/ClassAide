@@ -56,10 +56,12 @@ public class SessionView : UserControl
             onSaveAndClose: async () =>
             {
                 await _viewModel.WaitForPendingLoadsAsync();
-                _localDraftSessions.Clear();
 
                 await _viewModel.LoadSessionsAsync();
                 await _viewModel.WaitForPendingLoadsAsync();
+
+                // Keep other unsaved draft dates; drop only the ones that are now saved.
+                _localDraftSessions.RemoveAll(d => _viewModel.Sessions.Any(s => s.Date == d.Date));
 
                 _workspaceHost.Content = _sessionHistoryView;
                 _isRefreshing = false;
@@ -188,7 +190,15 @@ public class SessionView : UserControl
         if (e.PropertyName == nameof(ClassViewModel.SelectedCourse))
         {
             _localDraftSessions.Clear();
-            await _viewModel.WaitForPendingLoadsAsync();
+            try
+            {
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Pending load failed: {ex}");
+            }
+
             Dispatcher.UIThread.Post(UpdateActiveView);
         }
     }
@@ -479,16 +489,15 @@ public class SessionView : UserControl
             e.Handled = true;
 
             var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
-            {
-                var confirm = new ConfirmDialog(
-                    "Delete Session",
-                    $"Delete session on {parsedDate.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture)}?",
-                    "Delete Session",
-                    isDestructive: true);
-                if (!await confirm.ShowDialogAsync(owner))
-                    return;
-            }
+            if (owner is null) return;
+
+            var confirm = new ConfirmDialog(
+                "Delete Session",
+                $"Delete session on {parsedDate.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture)}?",
+                "Delete Session",
+                isDestructive: true);
+            if (!await confirm.ShowDialogAsync(owner))
+                return;
 
             if (session.ID == 0)
             {
@@ -555,8 +564,16 @@ public class SessionView : UserControl
         {
             if (e.Source is Button) return;
 
-            _viewModel.SelectedDate = session.Date;
-            await _viewModel.WaitForPendingLoadsAsync();
+            try
+            {
+                _viewModel.SelectedDate = session.Date;
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Open session error: {ex}");
+            }
+
             _workspaceHost.Content = _sessionCardView;
             _sessionCardView.ForceUpdateDate();
         };

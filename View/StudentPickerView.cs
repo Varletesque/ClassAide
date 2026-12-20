@@ -55,13 +55,40 @@ public class StudentPickerView : UserControl
 
         Content = BuildLayout();
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        this.DetachedFromVisualTree += (_, _) =>
+        // Subscribe on attach (not in the constructor): SessionCardView swaps this view in and
+        // out of the tree, and a constructor-only subscription is lost after the first detach.
+        AttachedToVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+            // The course or date may have changed while this view was off screen.
+            if (_stateKey != CurrentKey()) ResetForNewContext();
+        };
+
+        DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             StopShuffleAnimation(resetButtons: true);
         };
 
+        ResetPickerState();
+        RefreshRecentPicks();
+        _stateKey = CurrentKey();
+    }
+
+    private string? _stateKey;
+
+    private string CurrentKey()
+        => $"{_viewModel.SelectedCourse?.ID}|{_viewModel.SelectedDate?.Trim()}";
+
+    private void ResetForNewContext()
+    {
+        _stateKey = CurrentKey();
+        StopShuffleAnimation(resetButtons: true);
+        _studentPoints.Clear();
+        _recentPicks.Clear();
+        _awardedIds.Clear();
         ResetPickerState();
         RefreshRecentPicks();
     }
@@ -70,15 +97,8 @@ public class StudentPickerView : UserControl
     {
         if (e.PropertyName is nameof(ClassViewModel.SelectedDate) or nameof(ClassViewModel.SelectedCourse))
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                StopShuffleAnimation(resetButtons: false);
-                _studentPoints.Clear();
-                _recentPicks.Clear();
-                _awardedIds.Clear();
-                ResetPickerState();
-                RefreshRecentPicks();
-            });
+            // Only reset when the course or date really changed, so a repeated notification keeps the picks.
+            Dispatcher.UIThread.Post(() => { if (_stateKey != CurrentKey()) ResetForNewContext(); });
         }
     }
 
@@ -318,7 +338,7 @@ public class StudentPickerView : UserControl
         _spotlightBadgeText.Foreground = AppTheme.Brush("#93C5FD");
         _spotlightBadgeText.Text = "Shuffling Present Students...";
         _pickerCard.BorderBrush = AppTheme.Brush("#4ADE80");
-        _subStatusLabel.Text = "Shuffling present students...";
+        _subStatusLabel.Text = "";
 
         SetOffsetX(0);
         _pickedLabel.Text = $"{_shufflePool[0].LastName}, {_shufflePool[0].FirstName}";
@@ -465,37 +485,42 @@ public class StudentPickerView : UserControl
         _confirmBtn.IsEnabled = false;
         _pickBtn.IsEnabled = false;
 
+        var pickedStudent = _currentlyPickedStudent;
+        int pointsToAward = (int)(_pointsInput.Value ?? 1);
+        string summary = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
+        string keyAtStart = CurrentKey();
+
         try
         {
-            var pickedStudent = _currentlyPickedStudent;
-            _awardedIds.Add(pickedStudent.ID);
-            int pointsToAward = (int)(_pointsInput.Value ?? 1);
-
-            _studentPoints[pickedStudent.ID] =
-                (_studentPoints.TryGetValue(pickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
-
-            _recentPicks.RemoveAll(p => p.Student.ID == pickedStudent.ID);
-            _recentPicks.Insert(0, new RecentPickEntry(pickedStudent, pointsToAward, DateTime.Now));
-
-            if (_recentPicks.Count > 10)
-            {
-                _recentPicks.RemoveAt(10);
-            }
-
             if (_viewModel.SelectedCourse is { } course)
             {
                 string date = string.IsNullOrWhiteSpace(_viewModel.SelectedDate)
                     ? DateTime.Today.ToString("yyyy-MM-dd")
                     : _viewModel.SelectedDate.Trim();
 
-                string summary = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
                 await _viewModel.History.RecordAsync(course.ID, date, "Recitation", summary);
             }
 
-            _viewModel.StatusMessage = $"Awarded {pointsToAward} pt{(pointsToAward != 1 ? "s" : "")} to {pickedStudent.LastName}, {pickedStudent.FirstName}";
+            // The course or date changed while saving; this view already reset for it.
+            if (keyAtStart != CurrentKey()) return;
+
+            _awardedIds.Add(pickedStudent.ID);
+            _studentPoints[pickedStudent.ID] =
+                (_studentPoints.TryGetValue(pickedStudent.ID, out int prev) ? prev : 0) + pointsToAward;
+
+            _recentPicks.RemoveAll(p => p.Student.ID == pickedStudent.ID);
+            _recentPicks.Insert(0, new RecentPickEntry(pickedStudent, pointsToAward, DateTime.Now));
+            if (_recentPicks.Count > 10) _recentPicks.RemoveAt(10);
+
+            _viewModel.StatusMessage = summary;
 
             ResetPickerState();
             RefreshRecentPicks();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusMessage = $"Couldn't record pick: {ex.Message}";
+            if (keyAtStart == CurrentKey()) _confirmBtn.IsEnabled = true;
         }
         finally
         {

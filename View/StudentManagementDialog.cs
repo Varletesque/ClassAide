@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -64,7 +65,8 @@ public class StudentManagementDialog : Window
         {
             try
             {
-                _viewModel.SelectedCourse = _course;
+                if (_viewModel.SelectedCourse?.ID != _course.ID)
+                    _viewModel.SelectedCourse = _course;
                 await _viewModel.WaitForPendingLoadsAsync();
                 UpdateRosterState();
             }
@@ -77,18 +79,18 @@ public class StudentManagementDialog : Window
         Closed += (_, _) => _tcs.TrySetResult(true);
     }
 
-    public Task<bool> ShowDialogAsync(Window parent)
+    public async Task<bool> ShowDialogAsync(Window parent)
     {
         try
         {
-            ShowDialog(parent);
+            await ShowDialog(parent);
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"ShowDialog failed: {ex.Message}");
             _tcs.TrySetResult(true);
         }
-        return _tcs.Task;
+        return await _tcs.Task;
     }
 
     private void Finish(bool result)
@@ -141,22 +143,41 @@ public class StudentManagementDialog : Window
         Grid.SetRow(footerSection, 3);
         rootGrid.Children.Add(footerSection);
 
+        bool isAdding = false;
+
         async Task AddStudentFromInputsAsync()
         {
-            _viewModel.NewStudentNumber = studentNumberInput.Text?.Trim() ?? string.Empty;
-            _viewModel.NewFirstName = firstNameInput.Text?.Trim() ?? string.Empty;
-            _viewModel.NewMiddleName = middleInput.Text?.Trim() ?? string.Empty;
-            _viewModel.NewLastName = lastNameInput.Text?.Trim() ?? string.Empty;
+            // Two quick Enter presses must not start two adds with the same data.
+            if (isAdding) return;
+            isAdding = true;
+            addBtn.IsEnabled = false;
 
-            await _viewModel.AddStudentAsync();
-
-            if (string.IsNullOrEmpty(_viewModel.NewStudentNumber))
+            try
             {
-                studentNumberInput.Text = string.Empty;
-                firstNameInput.Text = string.Empty;
-                middleInput.Text = string.Empty;
-                lastNameInput.Text = string.Empty;
-                studentNumberInput.Focus();
+                _viewModel.NewStudentNumber = studentNumberInput.Text?.Trim() ?? string.Empty;
+                _viewModel.NewFirstName = firstNameInput.Text?.Trim() ?? string.Empty;
+                _viewModel.NewMiddleName = middleInput.Text?.Trim() ?? string.Empty;
+                _viewModel.NewLastName = lastNameInput.Text?.Trim() ?? string.Empty;
+
+                await _viewModel.AddStudentAsync();
+
+                if (string.IsNullOrEmpty(_viewModel.NewStudentNumber))
+                {
+                    studentNumberInput.Text = string.Empty;
+                    firstNameInput.Text = string.Empty;
+                    middleInput.Text = string.Empty;
+                    lastNameInput.Text = string.Empty;
+                    studentNumberInput.Focus();
+                }
+            }
+            catch (Exception ex)
+            {
+                _viewModel.StatusMessage = $"Couldn't add student: {ex.Message}";
+            }
+            finally
+            {
+                isAdding = false;
+                addBtn.IsEnabled = true;
             }
         }
 
@@ -302,9 +323,25 @@ public class StudentManagementDialog : Window
         {
             Source = _viewModel
         };
-        ToolTip.SetTip(removeBtn, "Students can't be removed while a saved session is open");
+        // Only explain the restriction when it actually applies.
+        removeBtn[!ToolTip.TipProperty] = new Binding(nameof(ClassViewModel.CanRemoveStudents))
+        {
+            Source = _viewModel,
+            Converter = new FuncValueConverter<bool, object?>(canRemove =>
+                canRemove ? "Remove from class" : "Students can't be removed while a saved session is open")
+        };
         ToolTip.SetShowOnDisabled(removeBtn, true);
-        removeBtn.Click += async (_, _) => await _viewModel.RemoveStudentAsync(student);
+        removeBtn.Click += async (_, _) =>
+        {
+            var confirm = new ConfirmDialog(
+                "Remove Student",
+                $"Remove {student} from this class? They are deleted from the class roster.",
+                "Remove",
+                isDestructive: true);
+            if (!await confirm.ShowDialogAsync(this)) return;
+
+            await _viewModel.RemoveStudentAsync(student);
+        };
         Grid.SetColumn(removeBtn, 2);
         rowGrid.Children.Add(removeBtn);
 

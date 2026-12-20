@@ -102,19 +102,26 @@ public class GroupMakerView : UserControl
         };
 
         var generateBtn = AppTheme.Btn("Generate Groups", "primary");
-            generateBtn.Click += async (_, _) =>
+        generateBtn.Click += async (_, _) =>
+        {
+            try
             {
-                try
-                {
-                    await _viewModel.WaitForPendingLoadsAsync();
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine(ex);
-                }
+                // Let any in-flight load finish so it cannot overwrite the groups we create.
+                await _viewModel.WaitForPendingLoadsAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+            }
 
-                _viewModel.GenerateGroups();
-            };
+            // The size box only commits on focus loss, so read it directly.
+            if (sizeInput.Value is { } size) _viewModel.GroupSize = (int)size;
+
+            // Clearing first guarantees the status banner sees a change, even when the
+            // same message ("Created 3 group(s)") is reported twice in a row.
+            _viewModel.StatusMessage = string.Empty;
+            _viewModel.GenerateGroups();
+        };
 
         var clearBtn = AppTheme.Btn("Clear");
         clearBtn.Click += (_, _) =>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -55,9 +56,22 @@ public class SessionCardView : UserControl
 
         Content = BuildMainLayout();
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnRosterCollectionChanged;
-        this.DetachedFromVisualTree += (_, _) =>
+        // SessionView swaps this whole view out when you go back to the session history.
+        // Subscribe on attach so the handlers come back when a session is opened again.
+        AttachedToVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged -= OnRosterCollectionChanged;
+
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged += OnRosterCollectionChanged;
+
+            UpdateHeaderDate();
+            UpdateEmptyRoster();
+            _logsBodyView.RefreshLogs();
+        };
+
+        DetachedFromVisualTree += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             ((INotifyCollectionChanged)_viewModel.AttendanceList).CollectionChanged -= OnRosterCollectionChanged;
@@ -98,18 +112,34 @@ public class SessionCardView : UserControl
 
     private void UpdateHeaderDate()
     {
-        if (_courseHeaderText != null && DateTime.TryParse(_viewModel.SelectedDate, out var date))
+        if (_courseHeaderText != null
+            && DateTime.TryParseExact(_viewModel.SelectedDate?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date))
         {
-            _courseHeaderText.Text = date.ToString("MMM dd, yyyy");
+            _courseHeaderText.Text = date.ToString("MMM dd, yyyy", CultureInfo.InvariantCulture);
         }
     }
 
-    private async Task SaveSessionDataAsync()
+    /// <summary>Returns false when the save did not go through, so callers stay on the session.</summary>
+    private async Task<bool> SaveSessionDataAsync()
     {
-        await _viewModel.SaveAttendanceAsync();
-        if (_viewModel.Groups.Count > 0)
+        try
         {
-            await _viewModel.SaveGroupsAsync();
+            await _viewModel.SaveAttendanceAsync();
+
+            // SaveAttendanceAsync reports its own errors. If the marks are still unsaved, the save
+            // failed or was refused, so do not close the session and lose them.
+            if (_viewModel.HasUnsavedChanges) return false;
+
+            if (_viewModel.Groups.Count > 0)
+                await _viewModel.SaveGroupsAsync();
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _viewModel.StatusMessage = $"Couldn't save session: {ex.Message}";
+            return false;
         }
     }
 
@@ -221,8 +251,8 @@ public class SessionCardView : UserControl
             switch (choice)
             {
                 case ChoiceResult.Primary:
-                    await SaveSessionDataAsync();
-                    _onBackToHistory();
+                    if (await SaveSessionDataAsync())
+                        _onBackToHistory();
                     break;
                 case ChoiceResult.Secondary:
                     _onBackToHistory();
@@ -250,8 +280,8 @@ public class SessionCardView : UserControl
         saveCloseBtn.VerticalAlignment = VerticalAlignment.Center;
         saveCloseBtn.Click += async (_, _) =>
         {
-            await SaveSessionDataAsync();
-            _onSaveAndClose();
+            if (await SaveSessionDataAsync())
+                _onSaveAndClose();
         };
         Grid.SetColumn(saveCloseBtn, 2);
         headerGrid.Children.Add(saveCloseBtn);
@@ -424,6 +454,7 @@ public class SessionCardView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             IsVisible = false
         };
+        Grid.SetRow(_emptyRosterText, 1);
         bodyContainer.Children.Add(_emptyRosterText);
 
         _studentCardsList = new ListBox
@@ -512,16 +543,15 @@ public class SessionCardView : UserControl
         {
             e.Handled = true;
             var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
-            {
-                var confirm = new ConfirmDialog(
-                    "Remove Student",
-                    $"Remove {item.DisplayName} from this class? They are deleted from the class roster, not just this session.",
-                    "Remove",
-                    isDestructive: true);
-                if (!await confirm.ShowDialogAsync(owner))
-                    return;
-            }
+            if (owner is null) return;
+
+            var confirm = new ConfirmDialog(
+                "Remove Student",
+                $"Remove {item.DisplayName} from this class? They are deleted from the class roster, not just this session.",
+                "Remove",
+                isDestructive: true);
+            if (!await confirm.ShowDialogAsync(owner))
+                return;
 
             // The view model drops the student from the draft itself; reloading here
             // would reset every unsaved P/A mark.

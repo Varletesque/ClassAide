@@ -40,6 +40,12 @@ public class SessionLogsView : UserControl
             RefreshLogs();
         };
 
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.ActivityLogs.CollectionChanged -= OnActivityLogsCollectionChanged;
+        };
+
         RefreshLogs();
     }
 
@@ -85,16 +91,15 @@ public class SessionLogsView : UserControl
         clearBtn.Click += async (_, _) =>
         {
             var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner != null)
-            {
-                var confirm = new ConfirmDialog(
-                    "Clear Activity History",
-                    "This clears the activity history of every date in this course, not only the date shown here. This cannot be undone.",
-                    "Clear History",
-                    isDestructive: true);
-                if (!await confirm.ShowDialogAsync(owner))
-                    return;
-            }
+            if (owner is null) return;
+
+            var confirm = new ConfirmDialog(
+                "Clear Activity History",
+                "This clears the activity history of every date in this course, not only the date shown here. This cannot be undone.",
+                "Clear History",
+                isDestructive: true);
+            if (!await confirm.ShowDialogAsync(owner))
+                return;
 
             await ClearHistoryAsync();
         };
@@ -141,8 +146,9 @@ public class SessionLogsView : UserControl
 
         _logsListPanel.Children.Clear();
 
+        string selectedDate = _viewModel.SelectedDate?.Trim() ?? string.Empty;
         var logs = _viewModel.ActivityLogs?
-            .Where(l => string.IsNullOrWhiteSpace(_viewModel.SelectedDate) || l.Date == _viewModel.SelectedDate)
+            .Where(l => selectedDate.Length == 0 || l.Date == selectedDate)
             .ToList() ?? new List<ActivityLog>();
 
         if (_emptyLogsText != null)
@@ -158,8 +164,8 @@ public class SessionLogsView : UserControl
 
     private async Task ClearHistoryAsync()
     {
+        // The view model reports the real outcome (cleared / already empty / error).
         await _viewModel.ClearActivityLogsAsync();
-        _viewModel.StatusMessage = "Activity history cleared";
     }
 
     private static Control BuildLogCard(ActivityLog log)
@@ -182,30 +188,36 @@ public class SessionLogsView : UserControl
             ColumnDefinitions = new ColumnDefinitions("*, Auto")
         };
 
-        var leftStack = new StackPanel
+        // A Grid (not a horizontal StackPanel) so long descriptions wrap instead of being clipped.
+        var leftStack = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            ColumnDefinitions = new ColumnDefinitions("Auto, *"),
+            ColumnSpacing = 6,
+            Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        leftStack.Children.Add(new TextBlock
+        var tagBlock = new TextBlock
         {
             Text = $"[{typeTag}]",
             Foreground = AppTheme.Brush("#4ADE80"),
             FontWeight = FontWeight.Bold,
             FontSize = 12.5,
-            VerticalAlignment = VerticalAlignment.Center
-        });
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        Grid.SetColumn(tagBlock, 0);
+        leftStack.Children.Add(tagBlock);
 
-        leftStack.Children.Add(new TextBlock
+        var descriptionBlock = new TextBlock
         {
             Text = description,
             Foreground = AppTheme.Brush(AppTheme.Ink),
             FontSize = 13,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
             TextWrapping = TextWrapping.Wrap
-        });
+        };
+        Grid.SetColumn(descriptionBlock, 1);
+        leftStack.Children.Add(descriptionBlock);
 
         Grid.SetColumn(leftStack, 0);
         rowGrid.Children.Add(leftStack);

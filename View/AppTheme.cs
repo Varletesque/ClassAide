@@ -150,10 +150,9 @@ public static class AppTheme
     {
         var button = new Button
         {
-            Content = text,
+            Content = new TextBlock { Text = text, LetterSpacing = 0.4 },
             FontSize = 12,
             FontWeight = FontWeight.Bold,
-            LetterSpacing = 0.4,
             Padding = new Thickness(2, 0, 2, 8),
             BorderThickness = new Thickness(0, 0, 0, 2.5),
             CornerRadius = new CornerRadius(0)

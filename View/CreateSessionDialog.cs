@@ -92,14 +92,13 @@ public class CreateSessionDialog : Window
     private void TryConfirm()
     {
         string raw = _dateBox.Text?.Trim() ?? string.Empty;
-        if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
-            || DateTime.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.None, out parsed))
+        if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
         {
             Finish(Format(parsed));
             return;
         }
 
-        _errorText.Text = "Enter a valid date, for example 2026-12-14.";
+        _errorText.Text = "Use the format yyyy-MM-dd, for example 2026-12-14.";
         _errorText.IsVisible = true;
     }
 
