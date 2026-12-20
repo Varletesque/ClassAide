@@ -22,26 +22,40 @@ public class CourseListView : UserControl
     private ListBox _courseList = null!;
     private TextBox _searchBox = null!;
     private TextBlock _emptyCoursesText = null!;
-
     public event Action<Course>? CourseSelected;
+    private bool _isSubscribed;
 
     public CourseListView(ClassViewModel viewModel)
     {
-        _viewModel = viewModel;
+       _viewModel = viewModel;
         DataContext = _viewModel;
-
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.Courses.CollectionChanged += OnCoursesCollectionChanged;
-
-        this.DetachedFromVisualTree += (_, _) =>
-        {
-            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-            _viewModel.Courses.CollectionChanged -= OnCoursesCollectionChanged;
-        };
 
         Content = BuildSidebarLayout();
         ApplyCourseFilter();
+
+        AttachedToVisualTree += (_, _) => SubscribeEvents();
+        DetachedFromVisualTree += (_, _) => UnsubscribeEvents();
+        SubscribeEvents();
     }
+
+    private void SubscribeEvents()
+    {
+        if (_isSubscribed) return;
+        _isSubscribed = true;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Courses.CollectionChanged += OnCoursesCollectionChanged;
+        ApplyCourseFilter();
+    }
+
+    private void UnsubscribeEvents()
+    {
+        if (!_isSubscribed) return;
+        _isSubscribed = false;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Courses.CollectionChanged -= OnCoursesCollectionChanged;
+    }
+
+
 
     private void OnCoursesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         => Dispatcher.UIThread.Post(ApplyCourseFilter);

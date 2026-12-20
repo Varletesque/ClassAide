@@ -24,7 +24,7 @@ public class SessionCardView : UserControl
 {
     private readonly ClassViewModel _viewModel;
     private readonly Action _onBackToHistory;
-    private readonly Action _onSaveAndClose;
+    private readonly Func<Task> _onSaveAndClose;
 
     private Control _attendanceBodyView = null!;
     private GroupMakerView _groupMakerView = null!;
@@ -41,7 +41,7 @@ public class SessionCardView : UserControl
     private TextBlock _emptyRosterText = null!;
     private TextBlock _studentCountText = null!;
 
-    public SessionCardView(ClassViewModel viewModel, Action onBackToHistory, Action onSaveAndClose)
+    public SessionCardView(ClassViewModel viewModel, Action onBackToHistory, Func<Task> onSaveAndClose)
     {
         _viewModel = viewModel;
         _onBackToHistory = onBackToHistory;
@@ -281,7 +281,7 @@ public class SessionCardView : UserControl
         saveCloseBtn.Click += async (_, _) =>
         {
             if (await SaveSessionDataAsync())
-                _onSaveAndClose();
+                await _onSaveAndClose();
         };
         Grid.SetColumn(saveCloseBtn, 2);
         headerGrid.Children.Add(saveCloseBtn);
@@ -400,17 +400,7 @@ public class SessionCardView : UserControl
             if (file is null) return;
 
             string targetPath = file.TryGetLocalPath() ?? file.Path.LocalPath;
-            var records = _viewModel.AttendanceList
-                .Select(item => new StudentAttendance(item.Student, item.IsPresent))
-                .ToList();
-
-            await CsvAttendanceExporter.ExportToFileAsync(
-                targetPath,
-                course,
-                sessionDate,
-                records);
-
-            _viewModel.StatusMessage = $"Exported attendance CSV to {targetPath}";
+            await _viewModel.ExportAttendanceCsvAsync(targetPath);
         }
         catch (Exception ex)
         {

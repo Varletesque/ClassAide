@@ -41,17 +41,21 @@ public static class AppTheme
     public const string DangerInk = "#F87171";
 
     private static readonly Dictionary<string, IBrush> Cache = new();
+    private static readonly object CacheLock = new();
 
     public static IBrush Brush(string hex, double opacity = 1.0)
-{
-    string key = opacity >= 1.0 ? hex : $"{hex}@{opacity:0.###}";
-    if (!Cache.TryGetValue(key, out var brush))
     {
-        brush = new ImmutableSolidColorBrush(Color.Parse(hex), opacity);
-        Cache[key] = brush;
+        string key = opacity >= 1.0 ? hex : $"{hex}@{opacity:0.###}";
+        lock (CacheLock)
+        {
+            if (!Cache.TryGetValue(key, out var brush))
+            {
+                brush = new ImmutableSolidColorBrush(Color.Parse(hex), opacity);
+                Cache[key] = brush;
+            }
+            return brush;
+        }
     }
-    return brush;
-}
 
     /// <summary>
     /// Button kinds: primary, secondary, danger, ghost, danger-ghost.

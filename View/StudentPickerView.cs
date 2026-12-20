@@ -48,6 +48,8 @@ public class StudentPickerView : UserControl
     private readonly List<RecentPickEntry> _recentPicks = new();
     private readonly Dictionary<int, int> _studentPoints = new();
 
+    private string? _stateKey;
+
     public StudentPickerView(ClassViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -63,7 +65,10 @@ public class StudentPickerView : UserControl
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
             // The course or date may have changed while this view was off screen.
-            if (_stateKey != CurrentKey()) ResetForNewContext();
+            if (_stateKey != CurrentKey())
+                ResetForNewContext();
+            else
+                PruneStaleStudents();
         };
 
         DetachedFromVisualTree += (_, _) =>
@@ -76,8 +81,6 @@ public class StudentPickerView : UserControl
         RefreshRecentPicks();
         _stateKey = CurrentKey();
     }
-
-    private string? _stateKey;
 
     private string CurrentKey()
         => $"{_viewModel.SelectedCourse?.ID}|{_viewModel.SelectedDate?.Trim()}";
@@ -93,12 +96,41 @@ public class StudentPickerView : UserControl
         RefreshRecentPicks();
     }
 
+    private void PruneStaleStudents()
+    {
+        var rosterIds = _viewModel.Students?.Select(s => s.ID).ToHashSet() ?? new HashSet<int>();
+        _awardedIds.RemoveWhere(id => !rosterIds.Contains(id));
+
+        foreach (var id in _studentPoints.Keys.Where(id => !rosterIds.Contains(id)).ToList())
+            _studentPoints.Remove(id);
+
+        _recentPicks.RemoveAll(p => !rosterIds.Contains(p.Student.ID));
+
+        if (_currentlyPickedStudent is { } picked && !rosterIds.Contains(picked.ID))
+        {
+            _currentlyPickedStudent = null;
+            _confirmBtn.IsEnabled = false;
+        }
+
+        RefreshRecentPicks();
+    }
+
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ClassViewModel.SelectedDate) or nameof(ClassViewModel.SelectedCourse))
         {
             // Only reset when the course or date really changed, so a repeated notification keeps the picks.
-            Dispatcher.UIThread.Post(() => { if (_stateKey != CurrentKey()) ResetForNewContext(); });
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_stateKey != CurrentKey())
+                    ResetForNewContext();
+                else
+                    PruneStaleStudents();
+            });
+        }
+        else if (e.PropertyName is nameof(ClassViewModel.Students) or nameof(ClassViewModel.AttendanceList))
+        {
+            Dispatcher.UIThread.Post(PruneStaleStudents);
         }
     }
 
@@ -246,6 +278,7 @@ public class StudentPickerView : UserControl
         _resetPoolBtn.Click += (_, _) =>
         {
             _awardedIds.Clear();
+            _viewModel.ResetPickedStudents();
             ResetPickerState();
             _viewModel.StatusMessage = "Reset picker";
         };

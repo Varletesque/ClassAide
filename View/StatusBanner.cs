@@ -93,7 +93,7 @@ public sealed class StatusBanner : Border
         if (lower.Contains("fail") || lower.Contains("error") || lower.Contains("invalid") || lower.Contains("unable")
             || lower.Contains("couldn't") || lower.Contains("can't") || lower.Contains("could not"))
             return StatusTone.Error;
-        if (lower.Contains("warn") || lower.Contains("missing") || (lower.StartsWith("no ") || lower.Contains(" no ")) || lower.Contains("empty")
+        if (lower.Contains("warn") || lower.Contains("missing") || lower.StartsWith("no ")
             || lower.Contains("must be") || lower.Contains("not found") || lower.Contains("already"))
             return StatusTone.Warning;
         if (lower.Contains("saved") || lower.Contains("added") || lower.Contains("updated") || lower.Contains("loaded")
