@@ -84,7 +84,8 @@ public static class AppTheme
         AddButtonKind(styles, "secondary", "#275349", "#1F4239", Ink, borderHex: "#2F5248", hoverBorderHex: Accent);
         AddButtonKind(styles, "danger", Danger, DangerHover, "#FFFFFF", borderHex: "#FDA4AF", hoverBorderHex: "#FECDD3");
         AddButtonKind(styles, "success", Success, SuccessHover, "#FFFFFF", borderHex: "#6EE7C8", hoverBorderHex: "#B3F5E6");
-        AddButtonKind(styles, "ghost", "#00000000", "#162A23", Muted, Ink);
+        AddButtonKind(styles, "ghost", "#17181800", "#162A23", Muted, Ink);
+        AddButtonKind(styles, "stepper", "#17302A", "#26C45A", Ink, PrimaryInk);
         AddButtonKind(styles, "danger-ghost", "#00000000", "#3A1722", DangerInk);
 
         // Tabs: no background change, only the text brightens. The active tab swaps to tab-active.

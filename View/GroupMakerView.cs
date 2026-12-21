@@ -83,22 +83,62 @@ public class GroupMakerView : UserControl
             FontSize = 13
         };
 
-        // NumericUpDown keeps the value a valid whole number, unlike a free-text box bound to an int.
-        var sizeInput = new NumericUpDown
+        // Stepper:  [ - | 4 | + ]  (whole numbers only, 1 to 50)
+        const int MinSize = 1, MaxSize = 50;
+        int groupSize = Math.Clamp(_viewModel.GroupSize, MinSize, MaxSize);
+
+        var sizeValue = new TextBlock
         {
-            Width = 110,
-            Minimum = 1,
-            Maximum = 50,
-            Increment = 1,
-            FormatString = "0",
-            Value = Math.Max(1, _viewModel.GroupSize),
-            Background = AppTheme.Brush(AppTheme.Field),
-            Foreground = AppTheme.Brush(AppTheme.Ink),
-            VerticalAlignment = VerticalAlignment.Center
+            Text = groupSize.ToString(),
+            MinWidth = 48,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 15,
+            FontWeight = FontWeight.Bold,
+            Foreground = AppTheme.Brush(AppTheme.Ink)
         };
-        sizeInput.ValueChanged += (_, e) =>
+
+        void SetSize(int value)
         {
-            if (e.NewValue is { } v) _viewModel.GroupSize = (int)v;
+            groupSize = Math.Clamp(value, MinSize, MaxSize);
+            sizeValue.Text = groupSize.ToString();
+            _viewModel.GroupSize = groupSize;
+        }
+
+        Button StepButton(string glyph, int delta)
+        {
+            var btn = AppTheme.Btn(glyph, "stepper", new Thickness(14, 8));
+            btn.FontSize = 16;
+            btn.FontWeight = FontWeight.Bold;
+            btn.CornerRadius = new CornerRadius(0);
+            btn.MinWidth = 40;
+            btn.Click += (_, _) => SetSize(groupSize + delta);
+            return btn;
+        }
+
+        var valueCell = new Border
+        {
+            Background = AppTheme.Brush(AppTheme.Surface),
+            BorderBrush = AppTheme.Brush(AppTheme.Line),
+            BorderThickness = new Thickness(1, 0),
+            Child = sizeValue
+        };
+
+        var stepperRow = new StackPanel { Orientation = Orientation.Horizontal };
+        stepperRow.Children.Add(StepButton("\u2212", -1));   // minus sign
+        stepperRow.Children.Add(valueCell);
+        stepperRow.Children.Add(StepButton("+", +1));
+
+        var sizeInput = new Border
+        {
+            Background = AppTheme.Brush(AppTheme.Raised),
+            BorderBrush = AppTheme.Brush(AppTheme.Line),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            ClipToBounds = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = stepperRow
         };
 
         var generateBtn = AppTheme.Btn("Generate Groups", "primary");
@@ -114,8 +154,7 @@ public class GroupMakerView : UserControl
                 Console.Error.WriteLine(ex);
             }
 
-            // The size box only commits on focus loss, so read it directly.
-            if (sizeInput.Value is { } size) _viewModel.GroupSize = (int)size;
+            _viewModel.GroupSize = groupSize;
 
             // Clearing first guarantees the status banner sees a change, even when the
             // same message ("Created 3 group(s)") is reported twice in a row.

@@ -371,7 +371,7 @@ public class StudentPickerView : UserControl
         _spotlightBadgeText.Foreground = AppTheme.Brush("#99F6E4");
         _spotlightBadgeText.Text = "Shuffling Present Students...";
         _pickerCard.BorderBrush = AppTheme.Brush(AppTheme.AccentInk);
-        _subStatusLabel.Text = "";
+        _subStatusLabel.Text = "----------------";
 
         SetOffsetX(0);
         _pickedLabel.Text = $"{_shufflePool[0].LastName}, {_shufflePool[0].FirstName}";
